@@ -1,6 +1,8 @@
 # Chinese typing practice
 
-A website where students learn Chinese by typing it: 70 graded passages (HSK 1 to 9), games, and practice made from a photo of a workbook page.
+A website where students learn Chinese by typing it or reading it aloud: 70 graded passages (HSK 1 to 9), games, words that come back for review, progress charts, and practice made from a photo of a workbook page.
+
+Making a video about it? Start with [video/BRIEF.md](video/BRIEF.md).
 
 ## Try it
 

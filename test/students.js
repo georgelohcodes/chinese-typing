@@ -67,9 +67,9 @@ class Count {
     for (const [z, ok] of words) if (!ok) this.book[z] = 2; else if (z in this.book && !--this.book[z]) { delete this.book[z]; off++; }
     return off;
   }
-  // 100 points are the goal of a day. One missed day a week does not break the row, and today is still open
+  // Any practice makes a day. One missed day a week does not break the row, and today is still open
   get streak() {
-    const ok = n => this.days[dayKey(this.now - n * DAY)] >= 100; let days = 0, since = 9;
+    const ok = n => this.days[dayKey(this.now - n * DAY)] > 0; let days = 0, since = 9;
     for (let n = ok(0) ? 0 : 1; ; n++) if (ok(n)) { days++; since++; } else if (since > 5 && ok(n + 1)) since = 0; else return days;
   }
   get today() { return this.days[dayKey(this.now)] || 0; }
@@ -205,7 +205,7 @@ class Student {
   }
   // The line at the top of the page
   async top() {
-    const { count } = this, got = await this.p.evaluate(() => { const [points, days] = [...document.querySelectorAll('#status b')].map(b => +b.textContent.replace(/,/g, '')); return { points, days: days || 0, today: parseInt(document.querySelector('#status .today').textContent) || 0, missed: +(/\d+$/.exec(document.querySelector('[data-area=book]').textContent) || [0])[0] }; });
+    const { count } = this, got = await this.p.evaluate(() => { const [points, days] = [...document.querySelectorAll('#status b')].map(b => +b.textContent.replace(/,/g, '')); return { points, days: days || 0, today: parseInt(document.querySelector('#status .today').textContent) || 0, missed: +(/\d+$/.exec(document.querySelector('[data-area=book]').textContent) || [0])[0] - (() => { const o = JSON.parse(localStorage.getItem('hanzi-typing-v1')) || {}; return Progress.due(o.words || {}).filter(z => !(z in o.book)).length; })() }; });
     this.same('the top line', got, { points: count.points, days: count.streak, today: count.today < 100 ? count.today : 0, missed: Object.keys(count.book).length });
   }
   // The progress screen

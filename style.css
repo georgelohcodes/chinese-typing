@@ -93,6 +93,9 @@ header button:focus-visible{outline-color:#ffd24a}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 #box{flex:1 1 200px;min-height:54px;font:400 24px/1.2 "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;padding:8px 14px;border:2px solid var(--done);border-radius:8px;background:var(--paper);color:var(--ink)}
 #box.wrong{border-color:var(--bad);color:var(--bad)}
+#mic{display:none;align-items:center;justify-content:center;gap:8px;min-height:54px;font-size:18px;font-weight:600}#mic svg{flex:none}#work:not([data-mode=type]) #mic{display:flex}#work[data-mode=speak] #mic{flex:1 1 200px}#work[data-mode=speak] #box{display:none}
+#mic[aria-pressed=true]{background:var(--seal);color:#fff;border-color:var(--seal)}#mic[aria-pressed=true] svg{animation:beat 1.2s ease-in-out infinite}@keyframes beat{50%{transform:scale(1.22)}}@media(prefers-reduced-motion:reduce){#mic svg{animation:none!important}}
+.c.read b{box-shadow:inset 0 -4px 0 var(--done)}
 #msg{min-height:24px;margin:6px 0 0;color:var(--soft)}#msg.wrong{color:var(--bad);font-weight:600}
 #msg button,#need button{padding:2px 12px;margin-left:6px}
 .nums{display:flex;gap:20px;font-variant-numeric:tabular-nums;margin-left:auto;padding-left:12px}
@@ -174,6 +177,7 @@ progress{display:block;width:100%;height:14px;margin:8px 0 16px;accent-color:var
 .navs{margin-top:8px}#areas{display:grid;grid-auto-flow:column;width:100%;justify-content:space-between;gap:2px;overflow-x:auto;scrollbar-width:none}#areas button{padding:6px 1.6vw;font-size:clamp(14px,3.9vw,15px);min-width:min-content}#areas [data-area=me]{display:none}
 #list{margin-top:8px}#list button{padding:6px 10px 7px}
 .tools{gap:8px;padding-top:10px}#exercises{width:100%}#exercises button{flex:1;padding:5px 4px 7px;font-size:15px}
+#mode button,#pinyin,#options{padding:6px 7px;font-size:clamp(14px,3.8vw,15px)}.tools{column-gap:6px}#mic{min-height:46px;font-size:16px}
 #hard{margin-top:10px}.own{margin:6px 0 0;display:flex}
 #bar{padding:9px 0 max(8px,env(safe-area-inset-bottom))}#box{flex:1 1 90px;min-height:46px;font-size:20px;padding:6px 10px}#bar .row{gap:8px}#bar .row button{padding:6px 9px}#box::placeholder{font-size:.74em}
 .nums{margin:0;padding:0;width:100%;min-height:40px;align-items:center;flex-wrap:wrap;gap:0 5px;justify-content:space-between}.nums b{font-size:16px}.nums span{font-size:13px}

@@ -18,9 +18,9 @@
     ['hundred', '百字', 'bǎi zì', 'Hundred characters', 'Type 100 characters', 'chars', 100],
     ['thousand', '千字文', 'qiānzìwén', 'Thousand characters', 'Type 1,000 characters', 'chars', 1000],
     ['tenthousand', '万字', 'wàn zì', 'Ten thousand characters', 'Type 10,000 characters', 'chars', 10000],
-    ['days3', '三日', 'sān rì', 'Three days', 'Reach your goal 3 days in a row', 'streak', 3],
-    ['days7', '七日', 'qī rì', 'A full week', 'Reach your goal 7 days in a row', 'streak', 7],
-    ['days30', '满月', 'mǎnyuè', 'Full moon', 'Reach your goal 30 days in a row', 'streak', 30],
+    ['days3', '三日', 'sān rì', 'Three days', 'Practise 3 days in a row', 'streak', 3],
+    ['days7', '七日', 'qī rì', 'A full week', 'Practise 7 days in a row', 'streak', 7],
+    ['days30', '满月', 'mǎnyuè', 'Full moon', 'Practise 30 days in a row', 'streak', 30],
     ['fix', '温故', 'wēngù', 'Review the old', 'Clear 20 missed words', 'fixed', 20],
     ['own', '自学', 'zìxué', 'Self-study', 'Finish a page from your own book', 'own', 1],
     ['rain', '词雨', 'cíyǔ', 'Word rain', 'Type 30 words in one Word rain', 'rain', 30],
@@ -96,13 +96,13 @@
     return slips - n;
   }
 
-  // Days in a row with the goal reached. One free day in every seven does not break it. Today may still be open.
+  // Days in a row with any practice: one exercise or game keeps the row. The points goal is something extra. One free day in every seven does not break it. Today may still be open.
   function streak(days, today) {
     let key = today, n = 0, since = 7;
-    if (!days[key]?.ok) key = before(key);
+    if (!days[key]) key = before(key);
     for (let i = 0; i < 4000; i++, key = before(key)) {
-      if (days[key]?.ok) { n++; since++; continue; }
-      if (since < 6 || !days[before(key)]?.ok) break;
+      if (days[key]) { n++; since++; continue; }
+      if (since < 6 || !days[before(key)]) break;
       since = 0;
     }
     return n;
@@ -147,6 +147,25 @@
     if (rank(g.points).n > old.n) won.rank = rank(g.points);
     return { state: g, won };
   }
+  // ---------- words that come back just before they are forgotten
+  // words: { word: { p: pinyin, n: times right so far, due: day } }. Each time right on its day, the next wait is longer. A miss starts again tomorrow.
+  const WAIT = [1, 3, 7, 14, 30, 90], WORDS = 2000;
+  const later = (key, n) => { const [y, m, d] = key.split('-').map(Number); return day(new Date(y, m - 1, d + n, 12)); };
+  function cleanWords(words) {
+    const good = ([z, w]) => /\p{Script=Han}/u.test(z) && isObj(w) && Array.isArray(w.p) && w.p.length === [...z].length && w.p.every(x => typeof x === 'string') && /^\d{4}-\d\d-\d\d$/.test(w.due);
+    return Object.fromEntries(Object.entries(isObj(words) ? words : {}).filter(good).map(([z, w]) => [z, { p: [...w.p], n: Math.min(WAIT.length - 1, num(w.n)), due: w.due }]).slice(-WORDS));
+  }
+  // results: [{ z, p, ok }] as Engine.results gives them. fresh: words to start with. memory: false where the student only copied
+  function learn(words, results, { fresh = [], memory = true } = {}, now = Date.now()) {
+    const out = cleanWords(words), today = day(now), add = new Set(fresh);
+    for (const { z, p, ok } of results) {
+      const w = out[z];
+      if (!ok || !w && add.has(z)) out[z] = { p: [...p], n: 0, due: later(today, 1) };
+      else if (w && memory && w.due <= today) { w.n = Math.min(WAIT.length - 1, w.n + 1); w.due = later(today, WAIT[w.n]); }
+    }
+    return cleanWords(out);
+  }
+  const due = (words, now = Date.now()) => { const today = day(now); return Object.keys(words).filter(z => words[z].due <= today).sort((a, b) => words[a].due < words[b].due ? -1 : words[a].due > words[b].due ? 1 : 0); };
   // How the newest results compare with the ones just before: the mean of each, up to five. null: too few.
   function trend(list) {
     const k = Math.min(5, list.length >> 1), mean = l => Math.round(l.reduce((a, b) => a + b, 0) / l.length);
@@ -170,6 +189,6 @@
     return all.sort((a, b) => b.part - a.part)[0] || null;
   }
 
-  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, add, facts, goalDays, next, trend };
+  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, add, facts, goalDays, next, trend, learn, due, cleanWords };
   if (typeof module !== 'undefined') module.exports = api; else root.Progress = api;
 })(this);

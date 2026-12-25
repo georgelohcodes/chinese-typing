@@ -8,8 +8,8 @@ const rnd = n => (seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 40503 >>> 0
 const noon = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
 const plus = (key, n) => { const [y, m, d] = key.split('-').map(Number); return day(new Date(y, m - 1, d + n, 12)); };
 const page = (o = {}) => ({ kind: 'page', id: '1-1', ex: 0, total: 40, slips: 0, run: 0, fixed: 0, ...o });
-// 'xx.x' -> four days that end today: x the goal was reached, . it was not
-const days = (line, today = '2026-03-10') => Object.fromEntries([...line].map((c, i) => [plus(today, i - line.length + 1), { p: c == 'x' ? 120 : 30, ok: c == 'x' }]));
+// 'xx.x' -> four days that end today: x some practice, . none
+const days = (line, today = '2026-03-10') => Object.fromEntries([...line].map((c, i) => [plus(today, i - line.length + 1), { p: 30, ok: false }]).filter((d, i) => line[i] == 'x'));
 const row = line => streak(days(line), '2026-03-10');
 
 test('stars: accuracy only, and one slip always leaves four', () => {

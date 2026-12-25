@@ -18,6 +18,7 @@
 <div class="in">
 <div class="tools">
 <div class="seg" id="exercises" role="group" aria-label="Exercise"></div>
+<div class="seg" id="mode" role="group" aria-label="Type or speak" hidden><button data-mode="type">Type</button><button data-mode="speak">Speak</button><button data-mode="both">Both</button></div>
 <button id="pinyin">Show pinyin</button>
 <button id="options" aria-expanded="false" aria-controls="opts">Options</button>
 <div id="opts">
@@ -33,7 +34,7 @@
 </div>
 <div id="pop" role="status" hidden></div>
 <div id="bar"><div class="in">
-<div class="row"><input id="box" type="text" aria-label="Type here" aria-describedby="msg" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+<div class="row"><button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span>Speak</span></button><input id="box" type="text" aria-label="Type here" aria-describedby="msg" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
 <button id="hint">Hint</button><button id="again">Restart</button>
 <div class="nums"><span><b id="row">0</b> in a row</span><span>Time <b id="time">0:00</b></span><span>Mistakes <b id="miss">0</b></span><span>Left <b id="left"></b></span></div></div>
 <p id="msg" role="status"></p></div></div>
@@ -67,9 +68,9 @@
 </div>
 </div>
 </section>
-<section id="empty" class="in sec" hidden><h2>No missed words</h2><p>Words you miss, and words you need a hint for, are saved here. Then you can practise them together.</p></section>
+<section id="empty" class="in sec" hidden><h2>Nothing to review today</h2><p>Words you miss come here at once. New words come back tomorrow, then after 3 days, a week, two weeks and longer.</p></section>
 <section id="play" hidden>
-<div id="gmenu" class="in sec"><h2>Games</h2><p>Every word you get right is a point. Words you miss go to “Missed words”.</p>
+<div id="gmenu" class="in sec"><h2>Games</h2><p>Every word you get right is a point. Words you miss go to “Review”.</p>
 <div class="seg" id="gfrom" role="group" aria-label="Words from"></div><p id="gneed" class="soft"></p><div id="glist"></div></div>
 <div id="stage" hidden></div>
 <div id="gover" class="over" hidden><div class="in"><h2 id="goh" tabindex="-1"></h2>
@@ -89,7 +90,7 @@
 </section>
 </main>
 <button id="gquit" hidden>Stop</button>
-<script src="passages.js"></script><script src="engine.js"></script><script src="progress.js"></script><script src="sound.js"></script><script src="app.js"></script>
+<script src="passages.js"></script><script src="engine.js"></script><script src="progress.js"></script><script src="speech.js"></script><script src="sound.js"></script><script src="app.js"></script>
 <!-- The page works without these for the first seconds. app.js waits for them where it needs them. -->
 <script type="later" src="hsk.js"></script><script type="later" src="vendor/pinyin-pro.js"></script><script type="later" src="lesson.js"></script><script type="later" src="meanings.js"></script><script type="later" src="games.js"></script><script type="later" src="ocr/ocr.js"></script><script type="later" src="offline.js"></script>
 </body></html>
