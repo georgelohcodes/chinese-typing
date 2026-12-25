@@ -61,7 +61,7 @@ header button:focus-visible{outline-color:#ffd24a}
 .tools [aria-pressed=true],#gfrom [aria-pressed=true],#daily [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--done)}
 #exercises button{display:grid;justify-items:center;gap:3px;padding:6px 14px 8px}
 #exercises .stars{font-size:12px}#exercises [aria-pressed=true] .on{background:#ffd24a}
-#options{display:none}
+#opts:not(.open){display:none}#opts{width:100%}
 .sizes button{width:44px;padding:0!important}.sizes :nth-child(2){font-size:20px}.sizes :nth-child(3){font-size:24px}
 #need{color:var(--soft);font-size:14px}
 #hard{margin:14px 0 4px;color:var(--soft)}#hard b{color:var(--ink);font-weight:600;white-space:nowrap}#hard strong{color:var(--ink);font-size:22px;margin-right:4px}
@@ -98,6 +98,12 @@ header button:focus-visible{outline-color:#ffd24a}
 .c.read b{box-shadow:inset 0 -4px 0 var(--done)}
 #msg{min-height:24px;margin:6px 0 0;color:var(--soft)}#msg.wrong{color:var(--bad);font-weight:600}
 #msg button,#need button{padding:2px 12px;margin-left:6px}
+.nums .none{visibility:hidden}
+/* The place of what the script fills in is kept free, so that nothing jumps */
+#list,#areas{--a:#000;--b:#000;-webkit-mask-image:linear-gradient(90deg,var(--a),#000 36px,#000 calc(100% - 36px),var(--b));mask-image:linear-gradient(90deg,var(--a),#000 36px,#000 calc(100% - 36px),var(--b))}.before{--a:transparent!important}.after{--b:transparent!important}
+#areas,#levels{min-height:44px}#list{min-height:58px}#list button{min-height:58px}#exercises button{min-height:50px;align-content:center}#exercises:empty{min-height:52px}#hard:empty{min-height:33px}#sheet:empty{min-height:277px}#status{min-height:55px}
+@media(max-width:700px){#sheet:empty{min-height:60vh}#status{min-height:45px}.tools:has(#exercises:empty){min-height:116px;align-content:flex-start}#exercises:empty{width:100%}}
+#wait{min-height:300px;background:repeating-linear-gradient(90deg,var(--grid2) 0 1px,transparent 1px 56px),repeating-linear-gradient(var(--grid2) 0 1px,transparent 1px 56px)}
 .nums{display:flex;gap:20px;font-variant-numeric:tabular-nums;margin-left:auto;padding-left:12px}
 .nums span{color:var(--soft);font-size:14px;white-space:nowrap}.nums b{display:inline-block;min-width:2ch;color:var(--ink);font-size:18px}#row{text-align:right}
 .nums .hot{background:var(--seal);color:#fff;border-radius:6px;padding:0 9px;margin:0 -9px}.nums .hot b{color:#fff}
@@ -153,7 +159,8 @@ progress{display:block;width:100%;height:14px;margin:8px 0 16px;accent-color:var
 
 #gfrom [aria-pressed=true],#daily [aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
 #glist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin-top:22px}
-.game{display:flex;gap:18px;border:1px solid var(--grid);border-radius:10px;padding:20px}.game p{margin:0 0 6px}.game button{margin-top:8px}
+/* The whole card starts the game */
+.game{position:relative;display:flex;gap:18px;border:1px solid var(--grid);border-radius:10px;padding:20px}.game p{margin:0 0 6px}.game button{margin-top:8px}.game button:not(:disabled)::after{content:"";position:absolute;inset:0;border-radius:10px}@media(hover:hover){.game:has(button:enabled):hover{background:var(--grid2)}}
 #me{display:grid;gap:34px 48px;grid-template-columns:repeat(2,minmax(0,1fr))}#me>div,#me>section{align-self:start}
 #rank{display:flex;gap:18px;align-items:center}#rank>div:last-child{flex:1}#rank p,#daily p,#calendar p{margin:4px 0}
 .meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:8px 0 10px}.meter i{display:block;height:100%;background:var(--done)}
@@ -163,6 +170,8 @@ progress{display:block;width:100%;height:14px;margin:8px 0 16px;accent-color:var
 .wide{grid-column:1/-1}
 #charts,#map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px 40px}.chart{margin:0;max-width:520px}.chart h3{margin-bottom:0}.chart b{font-size:24px}
 .chart svg{display:block;width:100%;height:auto;touch-action:pan-y;cursor:crosshair}.chart text{font:13px Figtree,system-ui,sans-serif;fill:var(--soft)}.chart .grid{stroke:var(--line)}.chart .at{stroke:var(--soft);stroke-dasharray:2 3}.chart polyline{fill:none;stroke:var(--done);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.chart circle{fill:var(--done);stroke:var(--paper);stroke-width:2}.chart figcaption{min-height:3em;font-size:15px}
+/* So does the whole row of a result open its passage */
+#results tr{position:relative}#results td button{border:0;padding:0;min-height:40px;font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px}#results td button::after{content:"";position:absolute;inset:0}
 #results{margin-top:8px;overflow-x:auto}#results table{border-collapse:collapse;font-size:15px}#results td:first-child{white-space:nowrap}#results td,#results th{padding:6px 18px 6px 0;text-align:left;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 @media(max-width:480px){#results table{width:100%;font-size:14px}#results td,#results th{padding-right:8px}}
 .squares{display:grid;grid-template-columns:repeat(5,minmax(44px,60px));gap:6px;margin-top:6px}.squares button{padding:3px 0;min-height:50px;line-height:1.25;font-variant-numeric:tabular-nums}.squares small{display:block;min-height:1.25em;font-size:13px}.squares .some{background:var(--now);border-color:var(--ink)}.squares .full{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -170,7 +179,7 @@ progress{display:block;width:100%;height:14px;margin:8px 0 16px;accent-color:var
 #seals li{display:grid;align-content:start;justify-items:start;gap:2px;line-height:1.3}#seals b{margin-top:7px}#seals .off .seal{background:none;color:var(--soft);box-shadow:inset 0 0 0 2px var(--line)}
 
 /* The cards run on to the edge of the screen: a sign that the row scrolls */
-@media(max-width:1100px){#list{--s:max(16px,3vw,env(safe-area-inset-left));margin-left:calc(0px - var(--s));margin-right:calc(0px - var(--s));padding:0 var(--s)}#options{display:block}#opts:not(.open){display:none}#opts{width:100%}}
+@media(max-width:1100px){#list{--s:max(16px,3vw,env(safe-area-inset-left));margin-left:calc(0px - var(--s));margin-right:calc(0px - var(--s));padding:0 var(--s)}}
 @media(max-width:700px){#check.two{display:block}#check.busy{display:grid;grid-template-columns:minmax(0,1fr)}#check.busy #shot{order:1;position:static}#shot{top:var(--top,0px);z-index:2;background:var(--paper);padding:6px 0;margin-bottom:12px}#frame{max-height:calc(38vh - var(--kb,0px)*.4)}.busy #frame{max-height:48vh}#zoom{position:absolute;right:8px;bottom:14px;margin:0}#me{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){header{padding:max(8px,env(safe-area-inset-top)) 0 10px}.top{gap:0 8px;flex-wrap:wrap}h1{flex:1 1 min-content;font-size:clamp(15px,5vw,19px)}h2{font-size:27px}
 #status{gap:4px 11px;padding:3px 9px 7px 5px;font-size:13px;white-space:nowrap}#status b{font-size:16px}#status .today{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#status .seal{font-size:12.5px}#status .n3{font-size:9.6px}

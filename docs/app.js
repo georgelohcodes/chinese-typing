@@ -11,6 +11,11 @@ try {
   }
 } catch {}
 const $ = id => document.getElementById(id);
+// Rows that scroll sideways fade out at the side where there is more
+for (const id of ['list', 'areas']) {
+  const e = $(id), look = () => { e.classList.toggle('before', e.scrollLeft > 2); e.classList.toggle('after', e.scrollLeft < e.scrollWidth - e.clientWidth - 2); };
+  e.addEventListener('scroll', look, { passive: true }); new ResizeObserver(look).observe(e); new MutationObserver(look).observe(e, { childList: true });
+}
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const press = (e, on) => { e.setAttribute('aria-pressed', !!on); return e; };
 const sr = textContent => el('span', { className: 'sr', textContent });        // words for screen readers only
@@ -116,7 +121,7 @@ const zh = textContent => ({ textContent, lang: st.trad || window.Lesson && isTr
 const starsOf = id => st.game.stars[id] || [0, 0, 0];
 const sum = list => list.reduce((a, b) => a + b, 0);
 function card(id, title, sub, on, act) {
-  const n = id ? sum(starsOf(id)) : 0, b = press(el('button', { onclick: act }, el('b', id ? { ...zh(title), title: sub } : { textContent: title }), id ? sr(`, ${sub}, `) : ' ', el('span', {}, id ? el('i', { className: 'star' + (n ? ' on' : '') }) : '', id ? n + ' of 15' : sub), id ? sr(' stars') : ''), on);
+  const n = id ? sum(starsOf(id)) : 0, b = press(el('button', { onclick: act }, el('b', id ? { ...zh(title), title: sub } : { textContent: title }), id ? sr(`, ${sub}, `) : ' ', !id ? el('span', {}, sub) : n ? el('span', {}, el('i', { className: 'star on' }), n + ' of 15') : '', id && n ? sr(' stars') : ''), on);
   if (id) b.dataset.id = id;
   return b;
 }
@@ -151,7 +156,7 @@ function menus() {
   for (const b of document.querySelectorAll('.sizes button')) press(b, b.dataset.size == st.size);
   $('script').hidden = !page || !!P.own; $('aloud').hidden = !Sound.voice(st.trad);
   $('exercises').hidden = !page;
-  fill($('exercises'), ...ORDER.map((k, i) => { const b = press(el('button', { disabled: st.letters && k != 'copy', onclick: () => setExercise(k) }, k == 'copy' && mode() == 'speak' ? 'Read it' : EX[k], starRow(mine[i] || 0)), k == ex); b.dataset.ex = k; return b; }));
+  fill($('exercises'), ...ORDER.map((k, i) => { const b = press(el('button', { disabled: st.letters && k != 'copy', onclick: () => setExercise(k) }, k == 'copy' && mode() == 'speak' ? 'Read it' : EX[k], mine[i] ? starRow(mine[i]) : ''), k == ex); b.dataset.ex = k; return b; }));
   $('need').hidden = !st.letters || !page; $('mode').hidden = !window.Speech || !Speech.can;
   for (const b of $('mode').children) press(b, b.dataset.mode == mode());
   $('work').dataset.mode = mode();
@@ -243,8 +248,8 @@ function paint() {
   const left = order.filter(i => i >= typer.pos).length;
   $('box').classList.toggle('wrong', typer.state == 'wrong');
   $('box').placeholder = st.letters && kind == 'page' && typer.pos == order[0] ? 'Type: ' + Engine.plain(text.pinyin[typer.pos]) : 'Type here';
-  $('miss').textContent = typer.mistakes; $('time').textContent = clock(elapsed()); $('left').textContent = left;
-  $('row').textContent = row; $('row').parentNode.classList.toggle('hot', row >= 10);
+  $('miss').textContent = typer.mistakes; $('time').textContent = clock(elapsed()); $('miss').parentNode.classList.toggle('none', !typer.mistakes);
+  $('row').textContent = row; $('row').parentNode.classList.toggle('hot', row >= 10); $('row').parentNode.classList.toggle('none', row < 2);
   $('bar').style.setProperty('--p', 100 * (1 - left / (typer.total || 1)) + '%');
   const m = $('msg'); m.className = { wrong: 'wrong', latin: 'tip' }[typer.state] || '';
   if (typer.state == 'wrong' && otherScript()) m.replaceChildren(...scriptTip());
@@ -260,12 +265,12 @@ function paint() {
 // Under the field before the first character: a welcome on a new day, else what to do
 function hello() {
   const G = st.game, today = Progress.day(Date.now()), days = Progress.streak(G.days, today), name = Progress.rank(G.points);
-  if (mode() != 'type') return (micOn ? 'Read aloud from the yellow square. ' : 'Press “Speak”, then read aloud. ') + RULES;
+  if (mode() != 'type') return micOn ? 'Read aloud from the yellow square.' : 'Press “Speak”, then read aloud.';
   if (race) return `The dashed square is you at your best: ${race} characters a minute.`;
   if (G.done && !G.days[today] && kind == 'page') return `Welcome back, ${inScript(name.zh)}! ` + (only ? 'Type the words in the empty squares.' : days ? `One exercise today makes it ${plural(days + 1, 'day')} in a row.` : 'Your points, stars and seals are all still here.');
   if (only) return 'Type the words in the empty squares. The pinyin is above them.';
   if (!G.seals.open) return `${st.letters ? 'Type the pinyin of' : 'Type'} the yellow square. Your first seal is ${FIRST} characters away.`;
-  return 'The clock starts when you type. Punctuation is filled in for you.';
+  return G.done > 2 ? '' : 'Punctuation is filled in for you.';
 }
 // The right character, but Traditional for Simplified or the other way round: the keyboard does not fit the text
 const isTrad = c => Lesson.simple(c) != c;
@@ -360,7 +365,6 @@ function keepRun() {
 // ---------- reading aloud
 // read: characters that were heard. In "speak" they count as done at once, in "both" they are typed afterwards.
 let read = new Set, tries = {}, tell = '', micOn = false, waiting = 0, part = '', anchor = 0;
-const RULES = 'Your browser turns your voice into text. For that, Google or Apple may get the sound.';
 const END = /[。！？\n]/;
 const sentence = i => { let a = i, b = i; while (a > 0 && !END.test(text.chars[a - 1])) a--; while (b < text.chars.length - 1 && !END.test(text.chars[b])) b++; return [a, b]; };
 // Both: the first character of this sentence that was not read yet
@@ -390,8 +394,8 @@ const WHY = { 'not-allowed': 'The microphone is blocked. Allow it for this site 
   'audio-capture': 'No microphone was found.', 'language-not-supported': 'This browser cannot hear Chinese. Try Chrome or Safari.', silent: 'I stopped listening. Press “Speak” to go on.' };
 function micState(state, why) {
   clearTimeout(waiting);
-  if (state == 'wait') { tell = ms || since ? tell : 'If your browser asks, allow the microphone. Start when the button turns red.'; waiting = setTimeout(() => { if (Speech.on && !Speech.live) { tell = 'The microphone is not on yet. Allow it, or press the button again.'; paint(); } }, 6000); paint(); }
-  if (state == 'on') { if (!ms && !since || /microphone/.test(tell)) tell = 'Now read aloud, from the yellow square. ' + RULES; paint(); }
+  if (state == 'wait') { tell = ms || since ? tell : 'Allow the microphone. Google or Apple turns your voice into text.'; waiting = setTimeout(() => { if (Speech.on && !Speech.live) { tell = 'The microphone is not on yet. Allow it, or press the button again.'; paint(); } }, 6000); paint(); }
+  if (state == 'on') { if (!ms && !since || /microphone/.test(tell)) tell = 'Read aloud from the yellow square.'; paint(); }
   if (state == 'off') { micOn = false; pause(); tell = WHY[why] || 'Speech stopped. Press “Speak” to try again.'; paint(); }
   micView();
 }
@@ -821,14 +825,14 @@ function openMe() {
     const c = el('span', { textContent: t.getDate(), className: (x ? x.ok ? 'full' : 'some' : '') + (key == today ? ' today' : key > today ? ' later' : ''), title: `${t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${plural(x ? x.p : 0, 'point')}` }, x ? sr(`, ${plural(x.p, 'point')}${x.ok ? ', goal reached' : ''}. `) : '');
     squares.push(c);
   }
-  $('calendar').replaceChildren(el('h3', { textContent: days ? `${plural(days, 'day')} in a row` : 'Days in a row' }), el('div', { className: 'month' }, ...['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(t => el('small', { textContent: t })), ...squares), el('p', { className: 'soft', textContent: 'One exercise a day keeps the row. Reach your goal to fill the day with colour. You can miss one day a week.' }));
+  $('calendar').replaceChildren(el('h3', { textContent: days ? `${plural(days, 'day')} in a row` : 'Days in a row' }), el('div', { className: 'month' }, ...['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(t => el('small', { textContent: t })), ...squares), el('p', { className: 'soft', textContent: 'One exercise a day is enough. You can miss one day a week.' }));
   const F = Progress.facts(G), speed = Math.max(0, ...Object.values(st.best));
   $('numbers').replaceChildren(...[[G.chars.toLocaleString('en'), 'characters typed'], [`${sum(PASSAGES.map(p => sum(starsOf(p.id))))} of ${PASSAGES.length * 15}`, 'stars in the HSK passages'], [speed || '–', 'most characters a minute'], [G.run, 'most characters right in a row']].map(([n, t]) => el('div', {}, el('b', { textContent: n }), t)));
   drawResults(); $('map').replaceChildren(...LEVELS.map(mapRow));
   $('sealsh').textContent = `Seals: ${Object.keys(G.seals).length} of ${Progress.SEALS.length}`;
   $('seals').replaceChildren(...Progress.SEALS.map(s => el('li', { className: G.seals[s.id] ? '' : 'off' }, seal(s.zh, 'large'), sr(G.seals[s.id] ? 'You have it: ' : 'Not yet: '), el('b', { textContent: s.en }), el('small', { textContent: s.how }), ...(G.seals[s.id] || s.need == 1 ? [] : [el('small', { className: 'soft', textContent: `${Math.min(F[s.fact], s.need).toLocaleString('en')} of ${s.need.toLocaleString('en')}` })]))));
   const idioms = Progress.IDIOMS.slice(0, Progress.goalDays(G.days));
-  $('idiomsh').textContent = `Idioms: ${idioms.length} of ${Progress.IDIOMS.length}`;
+  $('idiomswhy').hidden = !!idioms.length; $('idiomsh').textContent = `Idioms: ${idioms.length} of ${Progress.IDIOMS.length}`;
   $('idioms').replaceChildren(...idioms.map(i => el('div', {}, el('span', zh(st.trad ? i.t : i.zh)), el('small', { textContent: `${i.py.join(' ')}. ${i.en}.` }))));
   const add = window.Offline && Offline.canInstall && Offline.canInstall();
   $('install').hidden = !add; $('install').textContent = add == 'button' ? 'Install as an app' : 'Add to home screen'; if (add) $('install').onclick = async () => { const steps = await Offline.install(); if (typeof steps == 'string') $('install').textContent = steps; else renew(); };
@@ -848,7 +852,7 @@ function drawResults() {
   $('charts').replaceChildren(...(log.length < 2 ? [el('p', { className: 'soft', textContent: 'Finish two exercises. Then you see here how you improve.' })] : [
     chart('Accuracy', log, x => x.a, v => v + '%', tell, 100), chart('Speed', log.filter(x => x.c), x => x.c, v => v + ' characters a minute', tell)]));
   $('results').hidden = !log.length;
-  $('results').lastElementChild.replaceChildren(el('tr', {}, ...['Day', 'Passage', 'Exercise', 'Right', 'Speed'].map(t => el('th', { textContent: t }))), ...log.slice().reverse().map(x => el('tr', {}, ...[date(x), name(x), EX[ORDER[x.ex]], x.a + '%', x.c || '–'].map(t => el('td', { textContent: t })))));
+  $('results').lastElementChild.replaceChildren(el('tr', {}, ...['Day', 'Passage', 'Exercise', 'Right', 'Speed'].map(t => el('th', { textContent: t }))), ...log.slice().reverse().map(x => el('tr', {}, ...[date(x), find(x.id) ? el('button', { textContent: name(x), onclick: () => { load(x.id); focusBox(); } }) : name(x), EX[ORDER[x.ex]], x.a + '%', x.c || '–'].map(t => el('td', {}, t)))));
 }
 function chart(title, log, value, say, tell, top) {
   const box = el('figure', { className: 'chart' }, el('h3', { textContent: title })), v = log.map(value), t = Progress.trend(v);

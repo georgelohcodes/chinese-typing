@@ -96,7 +96,7 @@ check('a whole sentence at once: with, with other and without punctuation', {}, 
 }, ['engine.js', "b = b.replace(/^[^\\p{L}\\p{Script=Han}]+/u, '');", '']);
 
 check('pinyin letters: a wrong try is one mistake however many keys, then to the end', {}, async ({ p }) => {
-  await p.click('#letters'); await p.focus('#box');
+  await option(p, '#letters'); await p.focus('#box');
   await p.keyboard.type('xyz'); await is(p, { pos: 0, miss: 1, wrong: true });
   for (let i = 0; i < 3; i++) await p.keyboard.press('Backspace');
   await p.keyboard.type('wojia'); await is(p, { pos: 2, miss: 1, wrong: false, box: '' });
@@ -147,10 +147,10 @@ check('a stopped exercise goes on after a reload', {}, async ({ p, k }) => {
 
 check('Traditional: other characters, same place', {}, async ({ p, k }) => {
   const P = PASSAGES.find(x => x.level == 6), at = [...P.t].findIndex((c, i) => c != P.s[i]);
-  await p.click('[data-area="6"]'); await is(p, { text: P.s }); await p.click('#trad'); await is(p, { text: P.t }); await says(p, '#list [aria-pressed=true] b', P.titleT);
+  await p.click('[data-area="6"]'); await is(p, { text: P.s }); await option(p, '#trad'); await is(p, { text: P.t }); await says(p, '#list [aria-pressed=true] b', P.titleT);
   await k.type('zi', P.t.slice(0, at)); await k.type('zi', P.s[at]); await is(p, { pos: at, miss: 1, wrong: true });
   await k.type('zi', P.t[at]); await is(p, { wrong: false, miss: 1 }); const { pos } = await state(p);
-  await p.click('#simp'); await is(p, { text: P.s, pos, miss: 1 }); await p.reload(); await is(p, { text: P.s, pos });
+  await option(p, '#simp'); await is(p, { text: P.s, pos, miss: 1 }); await p.reload(); await is(p, { text: P.s, pos });
 }, ['app.js', '[...(st.trad ? P.t : P.s)], pinyin', '[...P.s], pinyin'], ['app.js', 'const run = typer.done ? null : { pos: typer.pos', 'const run = typer.done ? null : { pos: 1']);
 
 check('phone: an own page from pasted text to the end', { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true }, async ({ p, k }) => {

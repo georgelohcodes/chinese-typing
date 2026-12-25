@@ -13,7 +13,7 @@
 <div id="list" role="group" aria-label="Passage"></div>
 </div></header>
 <main>
-<p id="wait" class="in sec" hidden>Loading…</p>
+<div id="wait" class="in sec" role="status" aria-label="Loading" hidden></div>
 <div id="work">
 <div class="in">
 <div class="tools">
@@ -36,7 +36,7 @@
 <div id="bar"><div class="in">
 <div class="row"><button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span>Speak</span></button><input id="box" type="text" aria-label="Type here" aria-describedby="msg" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
 <button id="hint">Hint</button><button id="again">Restart</button>
-<div class="nums"><span><b id="row">0</b> in a row</span><span>Time <b id="time">0:00</b></span><span>Mistakes <b id="miss">0</b></span><span>Left <b id="left"></b></span></div></div>
+<div class="nums"><span><b id="row">0</b> in a row</span><span>Time <b id="time">0:00</b></span><span>Mistakes <b id="miss">0</b></span></div></div>
 <p id="msg" role="status"></p></div></div>
 <section id="end" class="over" hidden><div class="in"><h2 id="endh" tabindex="-1"></h2>
 <div id="five"></div><p id="tip"></p>
@@ -50,9 +50,9 @@
 <section id="add" class="in sec" hidden>
 <div id="pick">
 <h2>Practise a page from your book</h2>
-<p>Take a photo of the page you read today. The Chinese on it becomes typing practice.</p>
+<p>The Chinese on your photo becomes typing practice.</p>
 <div class="row"><label class="file main" id="cameral">Take a photo<input type="file" id="camera" accept="image/*" capture="environment"></label><label class="file main">Choose a photo<input type="file" id="photo" accept="image/*"></label><button id="paste">Type or paste text</button></div>
-<p class="soft">The photo stays on this device. The first one takes longer, because the reader (about 9 MB) has to load.</p>
+<p class="soft">The photo stays on this device.</p>
 </div>
 <div id="check" hidden>
 <div id="shot"><div id="frame"><canvas id="pic" role="img" aria-label="Your photo"></canvas><div id="mark" hidden></div></div><button id="zoom">Larger</button></div>
@@ -68,9 +68,9 @@
 </div>
 </div>
 </section>
-<section id="empty" class="in sec" hidden><h2>Nothing to review today</h2><p>Words you miss come here at once. New words come back tomorrow, then after 3 days, a week, two weeks and longer.</p></section>
+<section id="empty" class="in sec" hidden><h2>Nothing to review today</h2><p>Words you miss come here at once. New words come back tomorrow.</p></section>
 <section id="play" hidden>
-<div id="gmenu" class="in sec"><h2>Games</h2><p>Every word you get right is a point. Words you miss go to “Review”.</p>
+<div id="gmenu" class="in sec"><h2>Games</h2>
 <div class="seg" id="gfrom" role="group" aria-label="Words from"></div><p id="gneed" class="soft"></p><div id="glist"></div></div>
 <div id="stage" hidden></div>
 <div id="gover" class="over" hidden><div class="in"><h2 id="goh" tabindex="-1"></h2>
@@ -82,9 +82,9 @@
 <section id="me" class="in sec" hidden>
 <div id="rank"></div><div id="daily"></div><div id="calendar"></div><div id="numbers"></div>
 <div class="wide"><h2>How you improve</h2><div id="charts"></div><details id="results"><summary>All results</summary><table></table></details></div>
-<div class="wide"><h2>What you have done</h2><p class="soft">Tap a square to open the passage. Each one has 15 stars.</p><div id="map"></div></div>
+<div class="wide"><h2>What you have done</h2><div id="map"></div></div>
 <div class="wide"><h2 id="sealsh"></h2><ul id="seals"></ul></div>
-<div class="wide"><h2 id="idiomsh"></h2><p class="soft">Each day you reach your goal brings a new one.</p><div id="idioms"></div></div>
+<div class="wide"><h2 id="idiomsh"></h2><p class="soft" id="idiomswhy">Each day you reach your goal brings a new one.</p><div id="idioms"></div></div>
 <div class="wide"><h3>Keep your progress</h3><p class="soft">Everything is saved in this browser only. Save a copy to move it to another phone or computer.</p>
 <div class="row"><button id="savecopy">Save a copy</button><label class="file">Load a copy<input type="file" id="loadcopy" accept=".json,application/json"></label><button id="install" hidden>Add to home screen</button></div></div>
 </section>

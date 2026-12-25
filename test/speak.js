@@ -60,9 +60,9 @@ let bad = 0;
     await until(() => !document.querySelector('#end').hidden); eq.deepEqual((await state()).game.stars['1-1'], [5, 0, 0]);
   }, { phone: true }),
   check('the button turns red only when the microphone runs', async ({ p, say, done, msg, until, shot }) => {
-    await p.evaluate(() => window.ask = true); await p.click('[data-mode=speak]'); await msg('allow the microphone'); eq.equal((await p.innerText('#mic')).trim(), 'Getting ready'); eq.equal(await p.getAttribute('#mic', 'aria-pressed'), 'false'); await shot('speak-wait');
+    await p.evaluate(() => window.ask = true); await p.click('[data-mode=speak]'); await msg('Allow the microphone'); eq.equal((await p.innerText('#mic')).trim(), 'Getting ready'); eq.equal(await p.getAttribute('#mic', 'aria-pressed'), 'false'); await shot('speak-wait');
     await msg('press the button again'); eq.equal(await p.evaluate(() => mics), 1); await p.click('#mic'); await until(() => mics == 2);
-    await p.evaluate(() => allow()); await until(() => document.querySelector('#mic').getAttribute('aria-pressed') == 'true'); await msg('Now read aloud'); await say(sentences(A.s)[0]); eq.ok(await done() > 3);
+    await p.evaluate(() => allow()); await until(() => document.querySelector('#mic').getAttribute('aria-pressed') == 'true'); await msg('Read aloud from'); await say(sentences(A.s)[0]); eq.ok(await done() > 3);
   }, { phone: true }),
   check('a voice that never answers does not keep the microphone off', async ({ p, say, msg, until }) => {
     await p.evaluate(() => { const v = { localService: true, lang: 'zh-CN' }; speechSynthesis.getVoices = () => [v]; speechSynthesis.speak = () => window.spoke = 1; window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } }; });

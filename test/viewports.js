@@ -201,10 +201,10 @@ const look = o => {
   }
   if (seen(pop)) { const b = R(pop); if (b.left < 0 || b.right > W + .5 || b.top < 0 || b.bottom > end + .5) say('pop-up outside the screen', pop, `${n1(b.left)},${n1(b.top)} to ${n1(b.right)},${n1(b.bottom)} in ${W} x ${n1(end)}`); }
 
-  // Rows that scroll sideways: a card that is cut, or that reaches the edge of the screen, or a scroll bar, shows that there is more
+  // Rows that scroll sideways: a side that fades out, a card that is cut, or that reaches the edge of the screen, or a scroll bar, shows that there is more
   for (const e of document.querySelectorAll('#list,#areas,.seg')) if (seen(e) && scrolls(cs(e).overflowX) && e.scrollWidth > e.clientWidth + 1 && e.offsetHeight - e.clientHeight < 5) {
-    const b = R(e), kids = [...e.children].map(R), more = [e.scrollLeft > 2 && [b.left, 'left'], e.scrollLeft < e.scrollWidth - e.clientWidth - 2 && [b.right, 'right']].filter(Boolean);
-    if (!more.some(([x]) => kids.some(k => k.left < x - 10 && k.right > x + 6 || (x < 1 || x > W - 1) && k.left < x + 8 && k.right > x - 8))) say('no sign that the row scrolls', e, more.map(m => m[1]).join(' and '));
+    const b = R(e), kids = [...e.children].map(R), faded = side => getComputedStyle(e).getPropertyValue(side).trim() == 'transparent', more = [e.scrollLeft > 2 && !faded('--a') && [b.left, 'left'], e.scrollLeft < e.scrollWidth - e.clientWidth - 2 && !faded('--b') && [b.right, 'right']].filter(Boolean);
+    if (more.length && !more.some(([x]) => kids.some(k => k.left < x - 10 && k.right > x + 6 || (x < 1 || x > W - 1) && k.left < x + 8 && k.right > x - 8))) say('no sign that the row scrolls', e, more.map(m => m[1]).join(' and '));
   }
 
   // Notch: words and buttons stay out of it
