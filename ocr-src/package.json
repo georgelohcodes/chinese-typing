@@ -1,0 +1,14 @@
+{
+  "name": "ocr-src",
+  "private": true,
+  "description": "Builds the big files in ../ocr: npm install, then npm run build",
+  "scripts": { "build": "node build.js" },
+  "dependencies": {
+    "@deepailab/ocr-detector": "3.10.0",
+    "@deepailab/ocr-recognizer": "3.10.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2",
+    "onnxruntime-web": "1.18.0",
+    "opencc-js": "1.4.2"
+  }
+}

@@ -1,0 +1,873 @@
+// The screens: lists, typing sheet, photo page, games, progress. Typing rules are in engine.js, text work in lesson.js,
+// points and seals in progress.js. Keep the function wrapper: Safari 16 cannot run this file in a bare block.
+(() => {
+const { Typer, score, drill, HAN, gaps, results, updateBook, review } = Engine;
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const press = (e, on) => { e.setAttribute('aria-pressed', !!on); return e; };
+const sr = textContent => el('span', { className: 'sr', textContent });        // words for screen readers only
+// New buttons in a group: the keyboard focus stays at the same place
+function fill(box, ...kids) {
+  const at = [...box.querySelectorAll('button')].indexOf(document.activeElement); box.replaceChildren(...kids);
+  const b = at >= 0 && box.querySelectorAll('button')[at]; if (b) b.focus({ preventScroll: true });
+}
+// The button that was pressed is gone: the keyboard goes on here
+function land(e) { const a = document.activeElement; if (!a || a == document.body || !a.getClientRects().length) e.focus({ preventScroll: true }); }
+const isObj = o => !!o && typeof o == 'object' && !Array.isArray(o);
+const LEVELS = [1, 2, 3, 4, 5, 6, 7], levelName = l => l > 6 ? '7–9' : String(l);      // the syllabus has one list for 7 to 9
+const plural = (n, word) => n.toLocaleString('en') + ' ' + word + (n == 1 ? '' : 's');
+
+// The word lists, the pinyin tool, the games and the photo reader come after this file, so that the first passage is on screen early
+const ready = fn => document.readyState == 'complete' ? fn() : addEventListener('load', () => fn(), { once: true });
+// For all that needs Lesson. On a bad connection its files can be missing
+const withWords = fn => ready(() => {
+  if (window.Lesson) return fn();
+  st.ex = 'copy'; P ? menus() : load(/^my/.test(st.id) ? '1-1' : st.id);
+  alert('Part of this site did not load. Check your internet and open the page again.');
+});
+// Five times as big as the rest, so the browser is told of them only now: on a slow line they would hold up the first passage
+document.addEventListener('DOMContentLoaded', () => { for (const s of document.querySelectorAll('script[type=later]')) document.body.append(el('script', { src: s.src, async: false })); });
+
+// ---------- saved on this device
+const KEY = 'hanzi-typing-v1', PAGES = 'hanzi-typing-pages';
+const FAST = 500;                            // characters a minute: more is speech or a paste, not typing
+const EX = { copy: 'Copy it', gaps: 'Fill the gaps', recall: 'From pinyin' }, ORDER = Object.keys(EX);
+const fetchSaved = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
+const wholeNumbers = o => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([, v]) => Number.isInteger(v) && v > 0));
+// Any saved data, old or damaged, becomes something the page can use
+function tidy(o) {
+  o = isObj(o) ? o : {};
+  return {
+    id: typeof o.id == 'string' ? o.id : '1-1', ex: ORDER.includes(o.ex) ? o.ex : 'copy', size: [0, 1, 2].includes(o.size) ? o.size : 0,
+    trad: !!o.trad, letters: !!o.letters, pinyin: !!o.pinyin, aloud: !!o.aloud, sound: o.sound !== false,
+    best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), run: isObj(o.run) ? o.run : null, game: Progress.clean(o.game),
+    from: [1, 2, 3, 4, 5, 6, 'mine', 'book'].includes(o.from) ? o.from : 0, top: wholeNumbers(o.top)
+  };
+}
+// No title: the first words of the first line, without the name of the speaker
+const opening = text => {
+  const line = text.split('\n').map(l => l.replace(/^[^：:]{1,6}[：:]\s*/, '').replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, '')).find(l => HAN.test(l)) || text.replace(/\P{Script=Han}/gu, '');
+  return [...line].length < 11 ? line : (/^.{4,10}?(?=[，。！？、；：,.!?;:])/u.exec(line) || [[...line].slice(0, 10).join('') + '…'])[0];
+};
+// A title is one line without invisible characters
+const nameOf = (title, text) => [...(typeof title == 'string' ? title : '').replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim()].slice(0, 30).join('') || opening(text);
+function tidyPages(list) {
+  const ids = new Set;
+  return (Array.isArray(list) ? list : []).filter(p => isObj(p) && /^my\d+$/.test(p.id) && typeof p.text == 'string' && HAN.test(p.text) && !ids.has(p.id) && ids.add(p.id))
+    .map(p => ({ id: p.id, title: nameOf(p.title, p.text), text: p.text, n: Number.isInteger(p.n) ? Math.min(8, Math.max(1, p.n)) : 1 }));
+}
+let st = tidy(fetchSaved(KEY)), pages = tidyPages(fetchSaved(PAGES));
+let kept = true;
+const save = () => kept = store(KEY, st);
+const bare = () => pages.map(({ id, title, text, n }) => ({ id, title, text, n }));       // without what is worked out from the text
+const savePages = () => store(PAGES, bare());
+
+// ---------- what is open
+let area = 'learn', level = 1, P = null, text = null, kind = 'page';   // kind: page, drill (words missed just now), book (all missed words)
+let typer, only = null, round = 0, cells = [], composing = false, taken = 0, last = '', ms = 0, since = 0, race = 0, order = [];
+let row = 0, longest = 0;                                              // characters right in a row, also from one exercise to the next
+const exercise = () => st.letters || kind == 'drill' ? 'copy' : kind == 'book' ? 'recall' : st.ex;
+const now = () => performance.now();
+const elapsed = () => ms + (since ? now() - since : 0);
+const clock = m => { const s = Math.floor(m / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const go = () => { if (!since && !typer.done) since = now(); };
+const pause = () => { ms = elapsed(); since = 0; };
+
+function partsOf(page) {
+  if (!page.parts) { page.parts = Lesson.make(page.text, page.title); page.n = page.parts.length; }      // an older version may have cut it differently
+  return page.parts.map((p, i) => Object.assign(p, { id: page.id + '-' + (i + 1), page, title: page.title, titleT: page.title }));
+}
+function find(id) {
+  const own = /^(my\d+)-(\d+)$/.exec(id);
+  if (!own) return PASSAGES.find(p => p.id == id);
+  const page = pages.find(p => p.id == own[1]), parts = page ? partsOf(page) : [];
+  return parts[own[2] - 1] || parts[parts.length - 1];
+}
+
+// ---------- top of the page
+function starRow(n) {
+  const s = el('span', { className: 'stars' }, ...[1, 2, 3, 4, 5].map(i => el('i', { className: i <= n ? 'on' : '' })));
+  s.setAttribute('role', 'img'); s.setAttribute('aria-label', n + ' of 5 stars');
+  return s;
+}
+// Ranks, seals, stamps and game names are written in Simplified. These characters are different in Traditional.
+const TRAD = { 举: '舉', 贡: '貢', 进: '進', 状: '狀', 开: '開', 满: '滿', 连: '連', 关: '關', 万: '萬', 温: '溫', 学: '學', 词: '詞', 优: '優', 选: '選' };
+const inScript = zh => st.trad ? [...zh].map(c => TRAD[c] || c).join('') : zh;
+const seal = (zh, more = '') => el('span', { className: `seal n${[...zh].length} ${more}`, lang: st.trad ? 'zh-Hant' : 'zh-Hans' }, ...[...inScript(zh)].map(c => el('span', { textContent: c })));
+// A Chinese text, marked as Simplified or Traditional
+const zh = textContent => ({ textContent, lang: st.trad || window.Lesson && isTrad(textContent) ? 'zh-Hant' : 'zh-Hans' });
+const starsOf = id => st.game.stars[id] || [0, 0, 0];
+const sum = list => list.reduce((a, b) => a + b, 0);
+function card(id, title, sub, on, act) {
+  const n = id ? sum(starsOf(id)) : 0, b = press(el('button', { onclick: act }, el('b', id ? { ...zh(title), title: sub } : { textContent: title }), id ? sr(`, ${sub}, `) : ' ', el('span', {}, id ? el('i', { className: 'star' + (n ? ' on' : '') }) : '', id ? n + ' of 15' : sub), id ? sr(' stars') : ''), on);
+  if (id) b.dataset.id = id;
+  return b;
+}
+function menus() {
+  const missed = Object.keys(st.book).length, G = st.game, today = Progress.day(Date.now()), got = G.days[today] ? G.days[today].p : 0, days = Progress.streak(G.days, today);
+  $('status').replaceChildren(seal(Progress.rank(G.points).zh), el('span', {}, el('b', { textContent: G.points.toLocaleString('en') }), G.points == 1 ? ' point' : ' points'),
+    ...(days ? [el('span', {}, el('b', { textContent: days }), days == 1 ? ' day' : ' days')] : []), el('span', { className: 'today', textContent: got >= G.goal ? 'Goal reached today' : `${got} of ${G.goal} today` }));
+  $('status').style.setProperty('--p', Math.min(100, 100 * got / G.goal) + '%');
+  press($('sound'), st.sound);
+  const areas = [['learn', 'Passages'], ['mine', mineName()], ['book', 'Missed words' + (missed ? ' ' + missed : '')], ...(window.Games ? [['games', 'Games']] : []), ['me', 'Progress']];
+  fill($('areas'), ...areas.map(([a, name]) => { const b = press(el('button', { textContent: name, onclick: () => openArea(a) }), a == area); b.dataset.area = a; return b; }));
+  $('levels').hidden = area != 'learn';
+  fill($('levels'), el('span', { textContent: 'HSK' }), ...LEVELS.map(l => {
+    const b = press(el('button', { textContent: levelName(l), onclick: () => { load(todo(l)); focusBox(); } }), l == level), list = PASSAGES.filter(p => p.level == l), n = sum(list.map(p => sum(starsOf(p.id)))), all = list.length * 15;
+    b.dataset.area = l; b.setAttribute('aria-label', `HSK ${levelName(l)}, ${n} of ${all} stars`); b.style.setProperty('--p', 100 * n / (all || 1) + '%'); return b;
+  }));
+  const open = !$('work').hidden && kind == 'page' && P ? P.id : '';
+  let items = [];
+  if (area == 'mine') {
+    items = [card('', 'Add a page', 'photo or text', !$('add').hidden, () => addPage())];
+    for (const p of pages) for (let i = 1; i <= p.n; i++) { const id = p.id + '-' + i; items.push(card(id, p.title + (p.n > 1 ? ' ' + i : ''), 'my page', id == open, () => { load(id); focusBox(); })); }
+  } else if (area == 'learn') items = PASSAGES.filter(p => p.level == level).map(p => card(p.id, st.trad ? p.titleT : p.title, p.titleEn, p.id == open, () => { load(p.id); focusBox(); }));
+  fill($('list'), ...items); $('list').hidden = !items.length;
+  const on = $('list').querySelector('[aria-pressed=true]');
+  if (on) $('list').scrollLeft = on.offsetLeft - ($('list').clientWidth - on.offsetWidth) / 2;
+  if ($('work').hidden || kind == 'page' && !P) return;      // still loading
+
+  const page = kind == 'page', trad = st.trad && (kind == 'book' || !P.own), ex = exercise(), mine = page ? starsOf(P.id) : [];
+  for (const [id, v] of [['simp', !st.trad], ['trad', st.trad], ['hanzi', !st.letters], ['letters', st.letters], ['pinyin', st.pinyin], ['aloud', st.aloud]]) press($(id), v);
+  for (const b of document.querySelectorAll('.sizes button')) press(b, b.dataset.size == st.size);
+  $('script').hidden = !page || !!P.own; $('aloud').hidden = !Sound.voice(st.trad);
+  $('exercises').hidden = !page;
+  fill($('exercises'), ...ORDER.map((k, i) => { const b = press(el('button', { disabled: st.letters && k != 'copy', onclick: () => setExercise(k) }, EX[k], starRow(mine[i] || 0)), k == ex); b.dataset.ex = k; return b; }));
+  $('need').hidden = !st.letters || !page;
+  document.documentElement.dataset.size = st.size;
+  $('sheet').className = (trad ? 'trad ' : '') + (st.pinyin ? 'py' : '');
+  $('sheet').lang = trad ? 'zh-Hant' : 'zh-Hans';
+}
+function view(name) { stopGame(); if (name != 'work' && typer) { keepRun(); pause(); } for (const v of ['wait', 'work', 'add', 'empty', 'play', 'me']) $(v).hidden = v != name; }
+// The first passage of a level that still needs a star
+const todo = l => { const list = PASSAGES.filter(p => p.level == l); return (list.find(p => !starsOf(p.id)[0]) || list[0]).id; };
+function openArea(a) {
+  if (!P && document.readyState != 'complete') return ready(() => openArea(a));      // after the start
+  if ((a == 'mine' || a == 'games') && !window.Lesson) return withWords(() => openArea(a));
+  if (a == 'mine') { const p = pages.find(p => partsOf(p).length); area = a; !p || unfinished() ? addPage() : load(P && P.own && find(P.id) ? P.id : p.id + '-1'); }
+  else if (a == 'book') openBook();
+  else if (a == 'games') openGames();
+  else if (a == 'me') openMe();
+  else load(P && !P.own ? P.id : todo(level));
+  if (!$('work').hidden) focusBox();
+}
+
+// ---------- one exercise
+function load(id) {
+  keepRun();
+  P = find(id) || PASSAGES[0]; st.id = P.id; area = P.own ? 'mine' : 'learn'; if (!P.own) level = P.level; kind = 'page'; round = 0;
+  text = { chars: [...(st.trad ? P.t : P.s)], pinyin: P.p, words: P.w, alt: P.alt };
+  view('work'); start();
+}
+function openWords(k, words) { kind = k; text = words; view('work'); start(); }
+function openBook() {
+  area = 'book';
+  const words = review(st.book);
+  if (words.chars.length) return openWords('book', words);
+  kind = 'book'; view('empty'); menus();
+}
+const wordAt = i => { const w = text.words[i]; return text.words.flatMap((v, j) => v == w ? [j] : []); };
+const wordText = i => { const ix = wordAt(i); return [ix.map(j => text.chars[j]).join(''), ix.map(j => text.pinyin[j]).join('')]; };
+const meaning = z => window.MEANINGS && window.Lesson && MEANINGS[Lesson.simple(z)] || '';
+// Hide only words we know: names and rare words stay visible, and 他 她 它 sound the same.
+function canHide() {
+  if (kind != 'page') return text.chars.map(c => HAN.test(c));
+  const key = [...(P.k || P.s)], word = {};
+  text.words.forEach((w, i) => word[w] = (word[w] || '') + key[i]);
+  return text.words.map((w, i) => HAN.test(text.chars[i]) && !/[他她它]/.test(word[w]) && Lesson.known(word[w]) > 0);
+}
+// anew: from the beginning. Else a run that was stopped in this passage and exercise goes on.
+function start({ run = null, against = 0, anew = against > 0 } = {}) {
+  const ex = exercise(), old = st.run, back = !anew && !run && kind == 'page' && !!old && old.id == P.id && old.ex == ex && old.n == text.chars.length && Number.isInteger(old.pos) && old.pos > 0;
+  if (back) round = Number.isInteger(old.round) ? old.round : 0;
+  only = ex == 'copy' ? null : ex == 'gaps' ? gaps(kind == 'page' ? [...P.s] : text.chars, text.words, canHide(), round) : canHide();
+  if (only && !only.includes(true)) only = null;
+  typer = new Typer(text.chars, text.pinyin, st.letters, { only, alt: text.alt, same: kind == 'page' || !window.Lesson ? undefined : (a, b) => a == b || Lesson.simple(a) == Lesson.simple(b) });
+  typer.ex = ex;                               // st.ex changes before this run is kept
+  order = text.chars.flatMap((c, i) => typer.asked[i] ? [i] : []);
+  ms = 0; since = 0; composing = false; taken = 0; longest = row; race = against;
+  if (back && order.some(i => i >= old.pos)) run = old;
+  if (run) { typer.pos = run.pos; typer.skip(); typer.misses = wholeNumbers(run.misses); typer.hints = isObj(run.hints) ? run.hints : {}; ms = Math.max(0, Number(run.ms) || 0); } else if (anew && kind == 'page') st.run = null;
+  if (kind == 'page') save();
+  calm(); $('box').value = ''; $('end').hidden = $('stamp').hidden = true; $('bar').hidden = false; hidePop();
+  menus(); about();
+  $('sheet').replaceChildren(...text.chars.map((c, i) => c == '\n' ? el('div', { className: 'br' }) : el('div', { className: 'c' }, el('i', { textContent: text.pinyin[i] }), el('b', {}, el('span', { textContent: c })))));
+  cells = [...$('sheet').children];
+  cells.forEach((c, i) => c.dataset.i = i);
+  const en = kind == 'page' && P.en;
+  $('trans').hidden = !en; $('trans').open = false; $('en').textContent = en || '';
+  paint();
+  if (back && run) $('msg').textContent = 'You stopped here. Go on, or restart.';
+}
+function about() {
+  const a = $('hard');
+  if (kind == 'drill') return a.replaceChildren('Missed words, three times each.');
+  if (kind == 'book') return a.replaceChildren('Type a word right in two rounds and it leaves this list.');
+  const chars = [...(st.trad ? P.t : P.s)], hard = P.hard.slice(0, 8).flatMap((k, n) => {
+    const ix = P.w.flatMap((w, i) => w == k ? [i] : []), z = ix.map(i => chars[i]).join(''), en = meaning(z);
+    return [n ? ', ' : ' New words: ', el('b', zh(z)), ' ' + ix.map(i => P.p[i]).join('') + (en ? ' (' + en.split(/[;,(]/)[0].trim() + ')' : '')];
+  });
+  const h = el('strong', zh(st.trad ? P.titleT : P.title)); h.setAttribute('role', 'heading'); h.setAttribute('aria-level', 2);
+  a.replaceChildren(h, ' ' + (P.own ? `About HSK ${levelName(P.level)}.` : P.titleEn + '.'), ...(hard.length ? [...hard, '.'] : []));
+  if (P.own) a.append(el('span', { className: 'own' }, el('button', { id: 'edit', textContent: 'Edit', onclick: () => editPage(P.page) }), el('button', { id: 'link', hidden: location.protocol == 'file:', textContent: SEND + ' link', onclick: e => sendLink(P.page, e.target) }), el('button', { id: 'del', textContent: 'Delete', onclick: () => deletePage(P.page) })));
+}
+function paint() {
+  cells.forEach((c, i) => {
+    if (c.className == 'br') return;
+    const typed = !only || only[i], han = HAN.test(text.chars[i]);
+    c.className = 'c' + (typed && han && i < typer.pos ? ' done' : '') + (typer.misses[i] ? ' miss' : '') + (i == typer.pos ? ' now' : '') + (typer.hints[i] ? ' show' : '') + (only ? typed && han ? ' hole' : ' given' : '');
+  });
+  const left = order.filter(i => i >= typer.pos).length;
+  $('box').classList.toggle('wrong', typer.state == 'wrong');
+  $('box').placeholder = st.letters && kind == 'page' && typer.pos == order[0] ? 'Type: ' + Engine.plain(text.pinyin[typer.pos]) : 'Type here';
+  $('miss').textContent = typer.mistakes; $('time').textContent = clock(elapsed()); $('left').textContent = left;
+  $('row').textContent = row; $('row').parentNode.classList.toggle('hot', row >= 10);
+  $('bar').style.setProperty('--p', 100 * (1 - left / (typer.total || 1)) + '%');
+  const m = $('msg'); m.className = { wrong: 'wrong', latin: 'tip' }[typer.state] || '';
+  if (typer.state == 'wrong' && otherScript()) m.replaceChildren(...scriptTip());
+  else if (typer.state == 'wrong') m.textContent = st.letters ? 'Not quite. Delete it and try again.' : 'Not quite. Type it again, or ask for a hint.';
+  else if (typer.state == 'latin') {
+    const plain = el('button', { textContent: 'type pinyin letters', onclick: () => setLetters(true) });
+    m.replaceChildren('These are letters, not characters. Turn on your Chinese keyboard', el('button', { textContent: 'How?', ariaLabel: 'How to add a Chinese keyboard', onclick: () => { m.replaceChildren(KEYBOARD + ' Or', plain); focusBox(); } }), ' or', plain);
+  }
+  else m.textContent = !ms && !since ? hello() : !st.game.seals.open ? `${typer.total - left} of ${FIRST} for your first seal.` : '';
+  ghost();
+}
+// Under the field before the first character: a welcome on a new day, else what to do
+function hello() {
+  const G = st.game, today = Progress.day(Date.now()), days = Progress.streak(G.days, today), name = Progress.rank(G.points);
+  if (race) return `The dashed square is you at your best: ${race} characters a minute.`;
+  if (G.done && !G.days[today] && kind == 'page') return `Welcome back, ${inScript(name.zh)}! ` + (only ? 'Type the words in the empty squares.' : days ? `${G.goal} points today make it ${plural(days + 1, 'day')} in a row.` : 'Your points, stars and seals are all still here.');
+  if (only) return 'Type the words in the empty squares. The pinyin is above them.';
+  if (!G.seals.open) return `${st.letters ? 'Type the pinyin of' : 'Type'} the yellow square. Your first seal is ${FIRST} characters away.`;
+  return 'The clock starts when you type. Punctuation is filled in for you.';
+}
+// The right character, but Traditional for Simplified or the other way round: the keyboard does not fit the text
+const isTrad = c => Lesson.simple(c) != c;
+function otherScript() {
+  const c = [...typer.buffer][0], want = text.chars[typer.pos];
+  return kind == 'page' && !st.letters && !!window.Lesson && Lesson.simple(c) == Lesson.simple(want) && isTrad(c) != (P.own ? isTrad(want) : st.trad);
+}
+function scriptTip() {
+  const t = isTrad([...typer.buffer][0]), name = t => t ? 'Traditional' : 'Simplified';
+  return [`You typed ${name(t)}, this text is ${name(!t)}. `, P.own ? 'Change your keyboard.' : el('button', { textContent: 'Change the text', onclick: () => { delete typer.misses[typer.pos]; setScript(t); } })];
+}
+// Racing against yourself: where you would be now at your best speed
+function ghost() {
+  const at = race && (ms || since) ? order[Math.min(order.length - 1, Math.floor(elapsed() / 60000 * race))] : -1;
+  for (const c of $('sheet').querySelectorAll('.ghost')) c.classList.remove('ghost');
+  if (at >= 0 && cells[at]) cells[at].classList.add('ghost');
+}
+
+// A phone keyboard can keep plain letters "open" while it guesses the word. Then the field must not be changed,
+// so "taken" remembers how many of its letters are used up. With a Chinese keyboard an open word is never judged.
+function readBox() {
+  const box = $('box'), v = box.value;
+  if (typer.done || composing && !st.letters) return;
+  if (taken > v.length) taken = v.length;
+  if (taken && taken == last.length && !v.startsWith(last)) taken = v.length;     // the keyboard corrected a word that counts already
+  last = composing ? v : '';
+  let fresh = v.slice(taken);
+  if (v) { go(); hidePop(); }
+  // After a wrong character the student can simply type it again, without deleting
+  const wrong = typer.state == 'wrong' && !st.letters ? typer.buffer : '';
+  if (wrong && fresh.length > wrong.length && fresh.startsWith(wrong)) { fresh = fresh.slice(wrong.length); typer.state = 'ok'; }
+  const before = typer.pos, bad = typer.mistakes, rest = typer.feed(fresh);
+  if (composing) taken = Math.max(0, v.length - rest.length);
+  else { taken = 0; if (rest !== v) box.value = rest; }
+  const typed = order.filter(i => i >= before && i < typer.pos);
+  for (const i of typed) { row = typer.misses[i] || typer.hints[i] ? 0 : row + 1; longest = Math.max(longest, row); }
+  if (typer.mistakes > bad) { row = 0; Sound.play('wrong'); }
+  else if (typed.length) {
+    const marks = [500, 200, 100, 50, 25, 10], k = marks.findIndex(n => row >= n && row - typed.length < n);
+    if (!st.game.seals.open && typer.total - order.filter(i => i >= typer.pos).length >= FIRST) {
+      const s = Progress.SEALS[0]; st.game.seals.open = Date.now(); Sound.play('seal'); cheer([seal(s.zh), 'Your first seal!'], 2);
+    } else if (k >= 0) { Sound.play('row', 5 - k); cheer([marks[k] + ' in a row'], 5 - k); } else Sound.play('right', row - 1);
+    move($('row'), ['scale(1.5)', 'none'], 160); wave(typed);
+  }
+  paint();
+  if (st.aloud && typed.length) sayWords(typed);
+  if (typer.done) return finish();
+  if (typer.pos != before) { seeNow(); keepRun(); }
+}
+const FIRST = 5;                              // characters to the first seal, so that a new student wins something in the first minute
+const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const move = (e, transform, duration, delay = 0) => { if (e.animate && !still()) e.animate({ transform }, { duration, delay }); };
+function cheer(kids, size) {
+  const c = el('div', { className: 'cheer' }, ...kids), long = size > 1 ? 1900 : 1300;
+  for (const old of document.querySelectorAll('.cheer')) old.remove();
+  c.style.fontSize = 19 + 3 * size + 'px'; c.style.animationDuration = long + 'ms'; $('bar').append(c); setTimeout(() => c.remove(), long);
+  requestAnimationFrame(aside);
+}
+// The banner must not cover the current square: it goes under it, or to the other half where there is no room
+function aside() {
+  const c = document.querySelector('.cheer'), now = document.querySelector('.c.now'); if (!c || !now) return;
+  c.style.left = c.style.top = '';
+  const n = now.getBoundingClientRect(), top = c.offsetTop, high = c.offsetHeight, half = c.offsetWidth * .65 + 8, wide = document.documentElement.clientWidth, x = n.left + n.width / 2;
+  if (n.top > top + high + 24 || n.bottom < top - 24 || Math.abs(x - wide / 2) > half + n.width / 2) return;
+  if (n.bottom + high + 36 < $('bar').getBoundingClientRect().top) c.style.top = n.bottom + 18 + 'px';
+  else c.style.left = (x < wide / 2 ? wide - half : half) + 'px';
+}
+// A sentence without a slip: its characters hop one after the other
+function wave(typed) {
+  for (const end of typed) if (/[。！？]/.test(text.chars[end + 1] || '')) {
+    let a = end; while (a > 0 && !/[。！？\n]/.test(text.chars[a - 1])) a--;
+    const ix = order.filter(i => i >= a && i <= end);
+    if (ix.length > 2 && !ix.some(i => typer.misses[i] || typer.hints[i])) ix.forEach((i, n) => move(cells[i].lastChild.firstChild, ['none', 'translateY(-8px)', 'none'], 300, n * 26));
+  }
+}
+function sayWords(typed) {
+  const done = [...new Set(typed.map(i => text.words[i]))].filter(w => !order.some(i => i >= typer.pos && text.words[i] == w));
+  if (done.length) Sound.say(done.map(w => wordText(text.words.indexOf(w))[0]).join(''), st.trad);
+}
+function keepRun() {
+  if (kind != 'page' || !P || !typer || typer.done || !typer.pos || !elapsed()) return;
+  st.game.run = Math.max(st.game.run, longest);
+  st.run = { id: P.id, ex: typer.ex, round, n: text.chars.length, pos: typer.pos, misses: typer.misses, hints: typer.hints, ms: Math.round(elapsed()) };
+  save();
+}
+
+// ---------- phones: the keyboard covers the bottom of the page, and on iPhones only visualViewport knows
+const eye = window.visualViewport;
+function fit() {
+  const zoomed = eye && eye.scale > 1.05, high = eye && !zoomed ? eye.height : innerHeight;
+  document.documentElement.style.setProperty('--kb', (eye && !zoomed ? Math.max(0, Math.round(innerHeight - eye.height - eye.offsetTop)) : 0) + 'px');
+  document.documentElement.style.setProperty('--top', (eye && !zoomed ? Math.round(eye.offsetTop) : 0) + 'px');
+  document.body.classList.toggle('low', high < 480); document.body.classList.toggle('tiny', high < 260);
+  document.documentElement.style.setProperty('--room', Math.max(0, Math.round(innerHeight - high)) + 'px');      // unlike --kb it does not change while the page scrolls
+}
+// Keep the current character in sight, above the typing bar
+function seeNow() {
+  if ($('work').hidden || typer.done) return;
+  const c = cells[typer.pos].getBoundingClientRect(), bar = $('bar').getBoundingClientRect(), top = eye ? eye.offsetTop : 0;
+  if (c.top < top || c.bottom > bar.top - 8) scrollBy(0, c.top - Math.max(top + 8, top + (bar.top - top - c.height) / 3));
+}
+const settle = () => { fit(); seeNow(); aside(); };
+
+// ---------- the end of an exercise
+// Words that left the missed list because they were right. A full list drops old words too.
+const cleared = (had, list) => new Set(list.filter(x => x.ok && x.z in had && !(x.z in st.book)).map(x => x.z)).size;
+const weak = () => [...new Set([...Object.keys(typer.misses), ...Object.keys(typer.hints)].map(Number))].sort((a, b) => a - b);
+const GRADE = [['加油', 'Keep going'], ['加油', 'Keep going'], ['加油', 'Keep going'], ['良', 'Good'], ['优', 'Excellent'], ['满分', 'Full marks']];
+function wonView(won) {
+  const why = won.why.map(([n, t]) => `${n} ${t}`).join(', '), out = [el('p', {}, el('b', { className: 'plus', textContent: '+' + plural(won.points, 'point') }), ' ' + why)];
+  if (won.rank) out.push(el('div', { className: 'golden' }, seal(won.rank.zh, 'large drop'), el('div', {}, el('strong', { lang: 'zh', textContent: st.trad ? '金榜題名' : '金榜题名' }), el('b', { textContent: 'New rank: ' + won.rank.en }), `${inScript(won.rank.zh)} ${won.rank.py}. Your name is on the golden list.`)));
+  for (const s of won.seals) out.push(el('p', { className: 'new' }, seal(s.zh, 'drop'), el('span', {}, el('b', { textContent: 'New seal: ' + s.en }), ' ' + s.py)));
+  if (won.idiom) out.push(el('div', { className: 'present' }, idiomView(won.idiom), el('p', {}, el('b', { textContent: 'Goal reached! Your idiom for today' }), won.idiom.en + '. Reach tomorrow’s goal for the next one.')));
+  return out;
+}
+// Four characters that write themselves, one after the other
+function idiomView({ zh, t, py }) {
+  const box = el('div', { className: 'idiom' + (st.trad ? ' trad' : ''), lang: st.trad ? 'zh-Hant' : 'zh-Hans' }, ...[...(st.trad ? t : zh)].map((c, i) => el('div', { className: 'c' }, el('i', { textContent: py[i] }), el('b', {}, el('span', { textContent: c })))));
+  return box;
+}
+// The prize closest to hand, and a bar that fills from where it was
+function nearView(was) {
+  const n = Progress.next(st.game); if (!n) return [];
+  const bar = el('span', { className: 'fill' }, el('i'));
+  bar.style.setProperty('--a', was && was.id == n.id ? was.part : 0); bar.style.setProperty('--b', n.part);
+  return [el('b', { textContent: inScript(n.text) }), bar];
+}
+function wordList(list) {
+  const seen = new Set, words = list.filter(([z]) => !seen.has(z) && seen.add(z));
+  return words.map(([z, p]) => el('span', {}, el('span', zh(z)), ' ', el('small', { textContent: p + (meaning(z) ? ', ' + meaning(z).split(';')[0] : '') })));
+}
+// Quiet for what is common, loud for what is rare. Nothing to wait for or to click away: it all stops when the student goes on.
+let party = [], ended = 0;
+const soon = (ms, fn) => party.push(setTimeout(fn, ms));
+function calm() { party.forEach(clearTimeout); party = []; for (const e of document.querySelectorAll('.scraps')) e.remove(); for (const id of ['won', 'gwon']) $(id).replaceChildren(); }
+function celebrate(won, stars) {
+  const after = 700 + stars * 130; ended = now();
+  Sound.play('end');
+  if (stars) soon(430, () => move($('page'), ['none', 'translateY(5px)', 'none'], 130));        // the stamp hits the paper
+  for (let i = 0; i < stars; i++) soon(500 + i * 130, () => Sound.play('star', i));
+  if (won.rank) soon(after, () => { Sound.play('crackers'); Sound.play('seal'); scraps(80); });
+  else if (won.goal) soon(after, () => { Sound.play('goal'); scraps(36); });
+  else if (won.seals.length) soon(after, () => Sound.play('seal'));
+  else if (stars == 5) soon(after, () => scraps(14));
+}
+// Red paper, as on the ground after firecrackers
+function scraps(n) {
+  if (still()) return;
+  const box = el('div', { className: 'scraps' }), any = (a, b) => (a + Math.random() * (b - a)).toFixed(2);
+  for (let i = 0; i < n; i++) {
+    const s = el('i', { className: i % 3 ? '' : 'gold' });
+    s.style.cssText = `left:${any(0, 100)}%;width:${any(7, 13)}px;--x:${any(-90, 90)}px;--r:${any(-900, 900)}deg;animation-duration:${any(1.3, 2.2)}s;animation-delay:${any(0, .5)}s`; box.append(s);
+  }
+  document.body.append(box); soon(2800, () => box.remove());
+}
+function finish() {
+  pause();
+  const s = score(typer.total, typer.mistakes, ms); if (s.cpm > FAST) s.cpm = 0;
+  const ex = exercise(), ix = weak(), page = kind == 'page', had = st.book, was = Progress.next(st.game);
+  const done = results(typer, text);
+  st.book = updateBook(had, done, Date.now());
+  const left = Object.keys(st.book).length, fixed = cleared(had, done);
+  const { state, won } = Progress.add(st.game, { kind: page ? 'page' : 'words', id: page ? P.id : '', ex: ORDER.indexOf(ex), own: page && !!P.own, total: typer.total, slips: ix.length, run: longest, fixed });
+  st.game = state; if (page) st.run = null;
+  const best = page ? st.best[P.id] || 0 : 0, record = ex == 'copy' && page && s.cpm > best;
+  if (record) st.best[P.id] = s.cpm;
+  save();
+  const stars = Progress.stars(typer.total, ix.length), more = Progress.toNext(typer.total, ix.length);
+  $('endh').textContent = page ? race && record ? 'You beat your best' : GRADE[stars][1] : 'Finished';
+  $('five').hidden = !page; $('five').replaceChildren(starRow(stars));
+  $('tip').textContent = race && page && s.cpm ? record ? `${plural(s.cpm - best, 'character')} a minute faster than before.` : s.cpm < best ? `${plural(best - s.cpm, 'character')} a minute slower than your best.` : 'Exactly as fast as your best.' : page ? more ? `For ${plural(Progress.stars(typer.total, ix.length - more), 'star')}, type ${plural(more, 'more character')} right first time, without a hint.` : 'No mistake and no hint.' : left ? plural(left, 'missed word') + ' left.' : fixed ? 'No missed words left.' : '';
+  if (!kept) $('tip').textContent += ' This browser does not keep your progress. Use “Save a copy” under Progress.';
+  $('cpm').textContent = s.cpm || '–'; $('acc').textContent = s.accuracy + '%'; $('etime').textContent = clock(ms);
+  $('cpmname').textContent = 'characters a minute' + (record && best ? ', new best' : best && ex == 'copy' ? `, best ${Math.max(best, s.cpm)}` : '');
+  $('won').replaceChildren(...wonView(won)); $('near').replaceChildren(...nearView(was));
+  $('missed').replaceChildren(...wordList(ix.map(wordText)));
+  if (page) { const [zh, en] = GRADE[stars]; $('stamp').replaceChildren(seal(zh, 'drop')); $('stamp').setAttribute('aria-label', en); $('stamp').hidden = false; }
+  // After the missed words the way leads back to the text they came from
+  const again = kind == 'drill' && area != 'book' && starsOf(P.id)[st.letters ? 0 : ORDER.indexOf(st.ex)] < 5, up = again ? st.ex : page && !st.letters ? ORDER.slice(ORDER.indexOf(ex) + 1).find(k => (starsOf(P.id)[ORDER.indexOf(k)] || 0) < 5) : null;
+  $('drill').hidden = !ix.length; $('retry').hidden = kind == 'book'; $('result').hidden = !page; $('result').textContent = SEND + ' result'; $('race').hidden = !(page && ex == 'copy' && st.best[P.id]);
+  $('up').hidden = !up; $('up').textContent = again ? 'Now the whole text again' : up == 'gaps' ? 'Now fill the gaps' : 'Now type from pinyin'; $('up').dataset.ex = up || '';
+  $('next').textContent = area == 'book' ? left ? 'More missed words' : (find(st.id) || {}).own ? 'Back to my pages' : 'Back to passages' : !P.own ? 'Next passage' : nextId() ? 'Next page' : 'Add a page';
+  $('race').textContent = race ? 'Race again' : 'Race your best';
+  const main = race && !record ? 'race' : !$('drill').hidden && kind != 'drill' ? 'drill' : up ? 'up' : 'next';
+  for (const b of ['drill', 'up', 'next', 'race']) $(b).classList.toggle('main', b == main);
+  $('bar').hidden = true; $('end').hidden = false; menus(); celebrate(won, page ? stars : 0);
+  $('endh').focus({ preventScroll: true });
+  // The next step has to be in sight, then the heading, then the stamp
+  const top = $('end').getBoundingClientRect(), next = $('end').querySelector('.main').getBoundingClientRect().bottom + 14 - innerHeight;
+  scrollBy(0, Math.max(0, Math.min(top.top - 8, Math.max(next, Math.min(top.bottom - innerHeight, top.top - 130)))));
+  if (window.Offline && Offline.keep) try { Offline.keep(); } catch {}
+}
+// The passage or page after this one. Own pages: '' when there is no other
+function nextId() {
+  const ids = P.own ? pages.flatMap(p => Array.from({ length: p.n }, (_, i) => p.id + '-' + (i + 1))) : PASSAGES.map(p => p.id), id = ids[(ids.indexOf(P.id) + 1) % ids.length];
+  return id == P.id ? '' : id;
+}
+const resultLine = () => `${st.trad ? P.titleT : P.title} (${P.own ? 'my page' : 'HSK ' + levelName(P.level)}), ${EX[exercise()].toLowerCase()}: ${plural(Progress.stars(typer.total, weak().length), 'star')}, ${$('acc').textContent} accuracy, ${$('cpm').textContent == '–' ? '' : $('cpm').textContent + ' characters a minute, '}${$('etime').textContent}, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+
+// ---------- meaning of a tapped word
+function hidePop() { $('pop').hidden = true; }
+function showPop(i) {
+  if (!HAN.test(text.chars[i])) return hidePop();
+  const ix = wordAt(i), [z, p] = wordText(i), hidden = only && only[i] && i >= typer.pos && !typer.hints[i], lv = window.Lesson && Lesson.known(Lesson.simple(z));
+  $('pop').replaceChildren(...(hidden ? [] : [el('b', { lang: 'zh', textContent: z }), ' ']), p, el('span', { textContent: meaning(z) || (window.Lesson ? 'No meaning found' : '') }), el('small', { textContent: lv ? 'HSK ' + (lv > 6 ? '7–9' : lv) : '' }));
+  if (!hidden) $('pop').append(el('span', { className: 'row' }, ...(Sound.voice(st.trad) ? [el('button', { textContent: 'Listen', onclick: () => Sound.say(z, st.trad) })] : []),
+    el('button', { textContent: z in st.book ? 'In missed words' : 'Add to missed words', disabled: z in st.book, onclick: e => {
+      st.book = updateBook(st.book, [{ z, p: ix.map(j => text.pinyin[j]), ok: false }], Date.now());
+      save(); e.target.textContent = 'In missed words'; e.target.disabled = true; menus();
+    } })));
+  $('pop').hidden = false;
+  const c = cells[ix[0]], w = $('work').getBoundingClientRect(), r = c.getBoundingClientRect(), pop = $('pop');
+  pop.style.left = Math.max(8, Math.min(r.left - w.left, w.width - pop.offsetWidth - 8)) + 'px';
+  const end = $('bar').hidden ? innerHeight : $('bar').getBoundingClientRect().top;      // no room below: above the word
+  pop.style.top = (r.bottom + 6 + pop.offsetHeight > end ? r.top - pop.offsetHeight - 6 : r.bottom + 6) - w.top + 'px';
+}
+
+// ---------- settings
+// How to get a Chinese keyboard on the device in the student's hand
+const KEYBOARD = (u => /Android/.test(u) ? 'Open Settings, search for “keyboard” and open yours. Then Languages › Add keyboard › Chinese (Simplified) › Pinyin. Hold the space bar to switch.'
+  : /iPhone|iPad/.test(u) || /Mac/.test(u) && navigator.maxTouchPoints > 1 ? 'Settings › General › Keyboard › Keyboards › Add New Keyboard › Chinese (Simplified) › Pinyin. Hold the globe key to switch.'
+  : /Mac/.test(u) ? 'System Settings › Keyboard › Input Sources › Edit › + › Chinese, Simplified › Pinyin. Switch with Control + Space.'
+  : /Windows/.test(u) ? 'Settings › Time & language › Language & region › Add a language › Chinese (Simplified, China). Switch with Windows key + Space.'
+  : 'Add Chinese (Pinyin) as a keyboard in the settings of your device.')(navigator.userAgent);
+function focusBox() { $('box').focus({ preventScroll: true }); setTimeout(settle, 60); }
+function setLetters(on) {
+  if (st.letters == on) return focusBox();
+  if (!on && st.ex != 'copy' && !window.Lesson) return withWords(() => setLetters(on));
+  const same = exercise(); st.letters = on; save();
+  if (exercise() != same) start();             // gaps and pinyin need the Chinese keyboard
+  else { typer.letters = on; composing = false; taken = 0; $('box').value = ''; typer.feed(''); if (typer.pos == order[0] && !typer.mistakes) ms = since = 0; menus(); paint(); }
+  focusBox();
+}
+function setExercise(ex) { if (ex != 'copy' && !window.Lesson) return withWords(() => setExercise(ex)); st.ex = ex; load(P.id); focusBox(); }
+// Both scripts have the same length, so the student keeps their place
+function setScript(t) {
+  if (st.trad == t) return;
+  const run = typer.done ? null : { pos: typer.pos, misses: typer.misses, hints: typer.hints, ms: elapsed() }, turn = round, against = race;
+  st.trad = t; save(); load(P.id);
+  if (run) { round = turn; start({ run, against }); keepRun(); }
+  focusBox();
+}
+
+// ---------- a page of the student's own book
+let job = 0, editing = null, first = '';       // first: what the form showed when it opened
+const DRAFT = 'hanzi-typing-draft';
+const PROBLEM = {
+  image: 'This picture does not open here. Choose a JPG or PNG picture, or take a new photo.',
+  load: 'The photo reader did not load. Check your internet and try again, or type the text here.',
+  none: 'No Chinese text found. Take the photo again: closer, straight from above, in good light. Or type the text here.'
+};
+const reading = () => !$('check').hidden && !$('reading').hidden;
+const written = () => $('pagetitle').value + '\n' + $('pagetext').value;
+const filled = () => !$('check').hidden && !reading() && !!$('pagetext').value.trim();
+const changed = () => filled() && written() != first;
+// A photo being read, or a text that is no page yet. It stays while the student looks at something else,
+// and the text is saved too: phones close a page that is not on screen.
+const unfinished = () => reading() || filled() && !(editing && written() == editing.title + '\n' + editing.text);
+const keepDraft = () => store(DRAFT, unfinished() && !reading() ? { title: $('pagetitle').value, text: $('pagetext').value, id: editing ? editing.id : '' } : null);
+function addPage() {
+  area = 'mine'; view('add');
+  if (!unfinished()) closeForm();
+  menus(); if (filled()) showForm();
+  setTimeout(() => Lesson.make('你好'), 400);      // its first call is slow: have it done before the text is there
+}
+function closeForm() { stopReading(); editing = null; $('pick').hidden = false; $('check').hidden = true; $('pic').width = $('pic').height = 0; keepDraft(); }
+function stopReading() { job++; if (window.OCR) try { OCR.stop(); } catch {} }
+function openCheck({ title = '', text = '', note = '', photo = false, reading = false }) {
+  $('pick').hidden = true; $('check').hidden = false; $('shot').hidden = !photo; $('check').classList.toggle('two', photo);
+  $('reading').hidden = !reading; $('form').hidden = reading; $('check').classList.toggle('busy', reading); $('meanwhile').hidden = $('mark').hidden = true; printed = [];
+  $('pagetitle').value = title; $('pagetext').value = text; $('note').textContent = note; $('note').hidden = !note;
+  $('photo2name').textContent = photo ? 'Other photo' : 'Use a photo';
+  first = written(); pageInfo(); $('pagetext').style.height = ''; $('pagetext').setSelectionRange(0, 0); grow();
+}
+// The whole text is on the page, so that only one thing scrolls
+function grow() { const t = $('pagetext'); if (t.scrollHeight > t.clientHeight) t.style.height = t.scrollHeight + 2 + 'px'; }
+
+// The photo follows the text: it shows the printed line the cursor is in
+let printed = [];                              // what the reader found: {han, box, score}
+const onlyHan = s => [...s].filter(c => HAN.test(c)).join('');
+function follow(line) {
+  const t = $('pagetext'), at = t.selectionStart, before = t.value.slice(0, at), a = onlyHan(before.replace(/^[^]*\n/, '')), b = onlyHan(t.value.slice(at).replace(/\n[^]*$/, '')), here = at / (t.value.length || 1);
+  let best = line ? { box: line.box, part: 0 } : null, most = 1;
+  if (!line) printed.forEach((l, n) => {
+    let i = 0, j = 0;                          // characters before and after the cursor that are in this line
+    while (i < 9 && i < a.length && l.han.includes(a.slice(-i - 1))) i++;
+    const left = i ? a.slice(-i) : '';
+    while (j < 9 && j < b.length && l.han.includes(left + b.slice(0, j + 1))) j++;
+    const fit = i + j * 1.1 - Math.abs(n / printed.length - here);
+    if (fit > most) { most = fit; best = { box: l.box, part: (l.han.indexOf(left + b.slice(0, j)) + i) / l.han.length }; }
+  });
+  const m = $('mark'), f = $('frame'), W = $('pic').clientWidth, H = $('pic').clientHeight;
+  if (!best || !W) return;
+  const [x, y, w, h] = best.box;
+  Object.assign(m.style, { left: x * W - 4 + 'px', top: y * H - 2 + 'px', width: w * W + 8 + 'px', height: h * H + 4 + 'px' }); m.hidden = false;
+  f.scrollTo({ left: (x + w * best.part) * W - f.clientWidth / 2, top: (y + h / 2) * H - f.clientHeight / 2 });
+}
+// Puts the cursor on a printed line in the text
+function goTo(l) {
+  const t = $('pagetext'), v = t.value, at = [...v.matchAll(/\p{Script=Han}/gu)].map(m => m.index), all = onlyHan(v), k = all.indexOf(l.han);
+  if (k < 0) return;
+  t.focus({ preventScroll: true }); t.setSelectionRange(at[k], at[k + l.han.length - 1] + 1); follow(l);
+}
+const phone = matchMedia('(max-width:700px)');
+// Tells a student who went on typing that the page is ready
+let news = false;
+const mineName = () => !$('add').hidden ? 'My pages' : reading() ? 'Reading…' : news ? 'Page ready' : 'My pages';
+const tellMine = () => { const b = $('areas').querySelector('[data-area=mine]'); if (b) b.textContent = mineName(); };
+function showForm() { news = false; tellMine(); if (phone.matches && printed.length) $('check').scrollIntoView(); grow(); follow(); }
+async function openPhoto(file) {
+  if (!file || changed() && !confirm('Replace the text you wrote with this photo?')) return;
+  if (reading()) stopReading();                // else keep the reader that is ready
+  const mine = ++job;
+  editing = null; area = 'mine'; view('add'); menus();
+  openCheck({ photo: true, reading: true });
+  const began = now(); let doing = ''; $('prog').value = 0;
+  const step = (f, name) => {
+    if (mine != job) return;
+    if (name == 'load' && doing == 'slow') name = doing;
+    $('prog').value = Math.max(f, $('prog').value); if (doing != name) $('step').textContent = { load: 'Getting ready…', find: 'Finding the text…', read: 'Reading the characters…', slow: 'Getting ready… The first time, the reader (about 9 MB) has to load.' }[name] || '';
+    doing = name;
+  };
+  step(0, 'load');
+  // Loading reports only whole files, so the bar creeps in between
+  const tick = setInterval(() => {
+    if (mine != job || !reading()) return clearInterval(tick);
+    const s = (now() - began) / 1000;
+    if (doing == 'load' || doing == 'slow') step(.2 * (1 - Math.exp(-s / 20)), s > 3 ? 'slow' : 'load');
+    if (s > 7) $('meanwhile').hidden = false;
+  }, 400);
+  let note = '', out = { lines: [], turned: 0 };
+  try {
+    await drawPhoto(file, 0);
+    if (mine != job) return;
+    out = await OCR.read(file, step);
+  } catch (e) {
+    if (mine != job || e && e.code == 'stopped') return;
+    note = PROBLEM[e && e.code] || PROBLEM.load;
+    if (e && e.code == 'image') $('shot').hidden = true;
+  }
+  if (mine != job) return;
+  const found = Lesson.fromLines(out.lines);
+  if (out.turned) await drawPhoto(file, out.turned).catch(() => {});
+  if (mine != job) return;
+  if (!note) {
+    note = !found.text ? PROBLEM.none : 'Compare the text with your page and fix what is wrong.' + (found.blanks ? ' Write the missing words in place of ＿＿.' : '');
+  }
+  openCheck({ ...found, note, photo: !$('shot').hidden }); keepDraft();
+  printed = out.lines.map(l => ({ han: onlyHan(l.text), box: l.box, score: l.score })).filter(l => l.han);
+  const all = onlyHan(found.text), unsure = printed.filter(l => l.score < .9 && all.includes(l.han)).slice(0, 5);
+  if (unsure.length) $('note').append(' Look closely at: ', ...unsure.map(l => el('button', { type: 'button', textContent: l.han.length > 8 ? [...l.han].slice(0, 7).join('') + '…' : l.han, onclick: () => goTo(l) })));
+  zoom(phone.matches && !!found.text);
+  if ($('add').hidden) { news = true; tellMine(); } else showForm();
+}
+// Shows the photo the right way up
+function drawPhoto(file, turned) {
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onerror = () => { URL.revokeObjectURL(url); no(Object.assign(Error('picture'), { code: 'image' })); };
+    img.onload = () => {
+      const c = $('pic'), k = Math.min(1, 1500 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, img.naturalWidth * k | 0), h = Math.max(1, img.naturalHeight * k | 0), side = turned % 180 != 0;
+      c.width = side ? h : w; c.height = side ? w : h;
+      const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate(turned * Math.PI / 180); g.drawImage(img, -w / 2, -h / 2, w, h);
+      URL.revokeObjectURL(url); ok();
+    };
+    img.src = url;
+  });
+}
+const count = s => [...s].filter(c => HAN.test(c)).length;
+function pageInfo() {
+  const t = Lesson.clean($('pagetext').value), all = count(t), made = Lesson.make(t, $('pagetitle').value), used = sum(made.map(p => count(p.s)));
+  $('pageinfo').textContent = !made.length ? $('pagetext').value.trim() ? all ? 'These characters are too rare to practise here.' : 'There is no Chinese in this text yet. Only Chinese characters become practice.' : '' : `${plural(all, 'character')}, about HSK ${levelName(made[0].level)}` + (made.length > 1 ? `, in ${made.length} parts` : '') + (used < all ? `. Only the first ${used.toLocaleString('en')} are used.` : '.');
+  $('make').disabled = !made.length;
+}
+function forget(page) { for (let i = 1; i <= 8; i++) { delete st.game.stars[page.id + '-' + i]; delete st.best[page.id + '-' + i]; } }
+function putPage(title, body, page) {
+  const parts = Lesson.make(body, title);
+  if (!parts.length) return null;
+  title = nameOf(title, body);
+  page = page && pages.find(p => p.id == page.id);
+  if (!page) { let id = Date.now(); while (pages.some(p => p.id == 'my' + id)) id++; page = { id: 'my' + id }; pages.unshift(page); }
+  else if (page.text != body) forget(page);
+  Object.assign(page, { title, text: body, n: parts.length, parts });
+  if (!savePages()) alert('This browser could not save the page. You can practise it now, but it will be gone when you close the site.');
+  save();
+  return page;
+}
+function editPage(page) {
+  if (unfinished() && (editing && editing.id == page.id || !confirm('Another text is not finished. Throw it away?'))) return addPage();
+  closeForm(); view('add'); editing = page; menus(); openCheck({ title: page.title, text: page.text }); $('pagetext').focus();
+}
+function deletePage(page) {
+  if (!confirm(`Delete “${page.title}” and its stars?`)) return;
+  pages = pages.filter(p => p.id != page.id); st.run = null; forget(page);
+  savePages(); save(); pages.length ? load(pages[0].id + '-1') : addPage();
+}
+
+// ---------- games
+let game = null;
+function stopGame() { if (game) { game.stop(); game = null; } document.body.classList.remove('playing'); $('stage').replaceChildren(); $('stage').hidden = $('gquit').hidden = true; }
+function gameWords(from) {
+  if (from == 'book') return Object.entries(st.book).map(([z, e]) => ({ z, k: Lesson.simple(z), p: e.p, en: meaning(z) }));
+  if (from != 'mine') return Games.words({ level: from, trad: st.trad });
+  const all = new Map;
+  for (const page of pages) for (const p of partsOf(page)) {
+    const s = [...p.s], k = [...p.k], words = {};
+    p.w.forEach((w, i) => { if (HAN.test(s[i])) { const x = words[w] = words[w] || { z: '', k: '', p: [] }; x.z += s[i]; x.k += k[i]; x.p.push(p.p[i]); } });
+    for (const x of Object.values(words)) if (Lesson.known(x.k)) all.set(x.z, { ...x, en: meaning(x.z) });
+  }
+  return [...all.values()];
+}
+function openGames() {
+  area = 'games'; view('play'); $('gmenu').hidden = false; $('gover').hidden = true; menus();
+  const from = st.from || level;
+  const choices = [...LEVELS.map(l => [l, 'HSK ' + levelName(l)]), ['mine', 'My pages'], ['book', 'Missed words']];
+  fill($('gfrom'), ...choices.map(([v, name]) => press(el('button', { textContent: name, onclick: () => { st.from = v; save(); openGames(); } }), v == from)));
+  const enough = gameWords(from).length >= 3;
+  $('gneed').hidden = enough; $('gneed').textContent = from == 'mine' ? pages.length ? 'Your pages have too few words for a game. Add another page.' : 'Add a page first. Then you can play with its words.' : 'You need three missed words to play.';
+  $('glist').replaceChildren(...Games.list.map(g => el('div', { className: 'game' }, seal(g.zh, 'large'), el('div', {}, el('h3', { textContent: g.title }), el('p', { textContent: g.about }), el('p', { className: 'soft', textContent: st.top[g.name] ? 'Your best: ' + st.top[g.name] : g.keyboard ? 'Uses your keyboard.' : 'No keyboard needed.' }), el('button', { className: 'main', textContent: 'Play', disabled: !enough, onclick: () => playGame(g.name) })))));
+}
+function playGame(name) {
+  const words = gameWords(st.from || level);
+  if (words.length < 3) return openGames();
+  view('play'); $('gmenu').hidden = $('gover').hidden = true; $('stage').hidden = $('gquit').hidden = false; document.body.classList.add('playing'); fit(); scrollTo(0, 0);
+  game = Games.start(name, { root: $('stage'), words, letters: st.letters, trad: st.trad, play: Sound.play, onLetters: () => { st.letters = true; save(); }, onEnd: r => gameOver(name, r) });
+}
+function gameOver(name, r) {
+  stopGame();
+  const had = st.book, best = st.top[name] || 0;
+  st.book = updateBook(had, r.results, Date.now());
+  const was = Progress.next(st.game), fixed = cleared(had, r.results), { state, won } = Progress.add(st.game, { kind: name, right: r.right, run: r.run, fixed });
+  st.game = state; if (r.right > best) st.top[name] = r.right;
+  save(); menus();
+  const g = Games.list.find(g => g.name == name);
+  $('goh').textContent = r.right > best && best ? 'New best' : g.title;
+  $('gright').textContent = r.right; $('grun').textContent = r.run; $('gbest').textContent = Math.max(best, r.right);
+  if (won.why.length == 1) won.why = [];      // the number is there already, as words right
+  $('gwon').replaceChildren(...wonView(won)); $('gnear').replaceChildren(...nearView(was));
+  $('gmissed').replaceChildren(...wordList(r.results.filter(x => !x.ok).map(x => [x.z, x.p.join('')])));
+  $('gagain').onclick = () => playGame(name);
+  $('gover').hidden = false; celebrate(won, 0); $('goh').focus({ preventScroll: true }); scrollTo(0, 0);
+}
+
+// ---------- progress
+function openMe() {
+  area = 'me'; view('me'); menus();
+  const G = st.game, r = Progress.rank(G.points), today = Progress.day(Date.now()), got = G.days[today] ? G.days[today].p : 0, days = Progress.streak(G.days, today);
+  $('rank').replaceChildren(seal(r.zh, 'large'), el('div', {}, el('h2', { textContent: r.en }), el('p', {}, el('span', zh(inScript(r.zh))), ` ${r.py}, ${plural(G.points, 'point')}`), meter(r.part), el('p', { className: 'soft' }, ...(r.next ? [`${plural(r.left, 'point')} to ${r.next.en}, `, el('span', zh(inScript(r.next.zh))), ' ' + r.next.py] : ['The highest rank']))));
+  fill($('daily'), el('h3', { textContent: 'Today’s goal' }), el('p', { textContent: got >= G.goal ? `${plural(got, 'point')}. Goal reached.` : `${got} of ${G.goal} points` }), meter(got / G.goal),
+    el('div', { className: 'seg' }, ...[[50, 'Easy 50'], [100, 'Normal 100'], [200, 'Hard 200']].map(([n, name]) => press(el('button', { textContent: name, onclick: () => { G.goal = n; if (got >= n) G.days[today].ok = true; save(); openMe(); } }), G.goal == n))));
+  const d = new Date(), monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7 - 28), squares = [];
+  for (let i = 0; i < 35; i++) {
+    const t = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i), key = Progress.day(t), x = G.days[key];
+    const c = el('span', { textContent: t.getDate(), className: (x ? x.ok ? 'full' : 'some' : '') + (key == today ? ' today' : key > today ? ' later' : ''), title: `${t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${plural(x ? x.p : 0, 'point')}` }, x ? sr(`, ${plural(x.p, 'point')}${x.ok ? ', goal reached' : ''}. `) : '');
+    squares.push(c);
+  }
+  $('calendar').replaceChildren(el('h3', { textContent: days ? `${plural(days, 'day')} in a row` : 'Days in a row' }), el('div', { className: 'month' }, ...['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(t => el('small', { textContent: t })), ...squares), el('p', { className: 'soft', textContent: 'Reach your goal to fill a day. You can miss one day a week.' }));
+  const F = Progress.facts(G), speed = Math.max(0, ...Object.values(st.best));
+  $('numbers').replaceChildren(...[[G.chars.toLocaleString('en'), 'characters typed'], [`${sum(PASSAGES.map(p => sum(starsOf(p.id))))} of ${PASSAGES.length * 15}`, 'stars in the HSK passages'], [speed || '–', 'most characters a minute'], [G.run, 'most characters right in a row']].map(([n, t]) => el('div', {}, el('b', { textContent: n }), t)));
+  $('sealsh').textContent = `Seals: ${Object.keys(G.seals).length} of ${Progress.SEALS.length}`;
+  $('seals').replaceChildren(...Progress.SEALS.map(s => el('li', { className: G.seals[s.id] ? '' : 'off' }, seal(s.zh, 'large'), sr(G.seals[s.id] ? 'You have it: ' : 'Not yet: '), el('b', { textContent: s.en }), el('small', { textContent: s.how }), ...(G.seals[s.id] || s.need == 1 ? [] : [el('small', { className: 'soft', textContent: `${Math.min(F[s.fact], s.need).toLocaleString('en')} of ${s.need.toLocaleString('en')}` })]))));
+  const idioms = Progress.IDIOMS.slice(0, Progress.goalDays(G.days));
+  $('idiomsh').textContent = `Idioms: ${idioms.length} of ${Progress.IDIOMS.length}`;
+  $('idioms').replaceChildren(...idioms.map(i => el('div', {}, el('span', zh(st.trad ? i.t : i.zh)), el('small', { textContent: `${i.py.join(' ')}. ${i.en}.` }))));
+  const add = window.Offline && Offline.canInstall && Offline.canInstall();
+  $('install').hidden = !add; $('install').textContent = add == 'button' ? 'Install as an app' : 'Add to home screen'; if (add) $('install').onclick = async () => { const steps = await Offline.install(); if (typeof steps == 'string') $('install').textContent = steps; else renew(); };
+}
+const meter = part => { const m = el('div', { className: 'meter' }, el('i')); m.firstChild.style.width = Math.max(0, Math.min(100, part * 100)) + '%'; return m; };
+function saveCopy() {
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ app: KEY, st, pages: bare() })], { type: 'application/json' })), download: `chinese-typing-${Progress.day(Date.now())}.json` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function loadCopy(file) {
+  let o = null; try { if (file.size < 2e7) o = JSON.parse(await file.text()); } catch {}
+  if (!isObj(o) || o.app != KEY || !isObj(o.st) || !Array.isArray(o.pages)) return alert('This file is not a copy from this site, or it is damaged. Nothing was changed. Choose a file that “Save a copy” made.');
+  const copy = tidy(o.st), more = tidyPages(o.pages);
+  if (!confirm(`Replace the progress on this device (${plural(st.game.points, 'point')}) with this copy (${plural(copy.game.points, 'point')}, ${plural(more.length, 'page')})? Your pages here stay.`)) return;
+  st = copy; pages = tidyPages([...more, ...pages]); st.run = null; Sound.on = st.sound;
+  if (![save(), savePages()].every(Boolean)) alert('This browser could not save the copy. It will be gone when you close the site.'); P = null; load(find(st.id) ? st.id : '1-1'); openMe();
+}
+
+// ---------- links and results to send
+async function copyText(s) {
+  try { await navigator.clipboard.writeText(s); return true; } catch {}
+  const a = el('textarea', { value: s }); document.body.append(a); a.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {}
+  a.remove(); return ok;
+}
+// Phones have a "send to" sheet. Elsewhere the text is copied. The buttons say which.
+const SEND = navigator.share && matchMedia('(pointer:coarse)').matches ? 'Send' : 'Copy';
+async function send(button, data) {
+  if (SEND == 'Send') try { return await navigator.share(data); } catch (e) { if (e && e.name == 'AbortError') return; }
+  const ok = await copyText(data.url || data.text), t = button.dataset.name ||= button.textContent; button.textContent = ok ? 'Copied' : 'Copying failed'; setTimeout(() => button.textContent = t, 1600);
+}
+// The whole text travels in the link, so no server is needed. Four check letters catch a link that a chat app cut short.
+const check = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h.toString(36).slice(-4).padStart(4, '0'); };
+function sendLink(page, button) {
+  let b = ''; for (const c of (page.title + '\n' + page.text).split('')) { const n = c.charCodeAt(0); b += String.fromCharCode(n >> 8, n & 255); }
+  const code = btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  send(button, { title: page.title, url: location.href.split('#')[0] + '#page=' + code + '.' + check(code) });
+}
+function openLink() {
+  let hash = location.hash, page = null;
+  try { while (/%[\da-f]{2}/i.test(hash)) hash = decodeURIComponent(hash); } catch {}
+  if (!hash.startsWith('#page')) return false;
+  try {
+    const [, code, sign] = /^#page=([\w-]+)\.([\da-z]{4})/.exec(hash);       // chat programs add a bracket or more at the end
+    if (sign == check(code)) {
+      const b = atob(code.replace(/-/g, '+').replace(/_/g, '/')); let s = '';
+      for (let i = 0; i + 1 < b.length; i += 2) s += String.fromCharCode(b.charCodeAt(i) << 8 | b.charCodeAt(i + 1));
+      const cut = s.indexOf('\n'), body = Lesson.clean(s.slice(cut + 1));
+      page = pages.find(p => p.text == body) || putPage(s.slice(0, Math.max(0, cut)), body);
+    }
+  } catch {}
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch {}
+  if (page) load(page.id + '-1'); else alert('Part of this link is missing. Ask for the link again.');
+  return !!page;
+}
+
+// ---------- events
+let ending;                                  // the next word can start before the last one is read
+$('box').addEventListener('compositionstart', () => { clearTimeout(ending); composing = true; go(); });
+$('box').addEventListener('compositionend', () => { ending = setTimeout(() => { composing = false; readBox(); }, 0); });
+for (const n of ['paste', 'drop']) $('box').addEventListener(n, e => { e.preventDefault(); $('msg').textContent = 'Type it yourself. Text you paste does not count.'; });
+$('box').addEventListener('input', () => { if (!composing || st.letters) readBox(); });
+$('box').addEventListener('focus', () => setTimeout(settle, 60));
+$('box').addEventListener('blur', () => { composing = false; });
+addEventListener('resize', () => { hidePop(); settle(); });
+if (eye) { eye.addEventListener('resize', settle); eye.addEventListener('scroll', fit); }
+$('status').onclick = () => openArea('me');
+$('sound').onclick = () => { st.sound = Sound.on = !st.sound; save(); press($('sound'), st.sound); Sound.play('row'); };
+$('simp').onclick = () => setScript(false); $('trad').onclick = () => setScript(true);
+$('how').onclick = () => $('need').textContent = KEYBOARD;
+$('hanzi').onclick = () => setLetters(false); $('letters').onclick = () => setLetters(true);
+$('pinyin').onclick = () => { st.pinyin = !st.pinyin; save(); menus(); focusBox(); };
+$('aloud').onclick = () => { st.aloud = !st.aloud; save(); menus(); if (st.aloud) Sound.say(st.trad ? '開始' : '开始', st.trad); focusBox(); };
+$('options').onclick = () => { const open = $('opts').classList.toggle('open'); $('options').setAttribute('aria-expanded', open); };
+for (const b of document.querySelectorAll('.sizes button')) b.onclick = () => { st.size = +b.dataset.size; save(); menus(); focusBox(); };
+$('hint').onclick = () => { typer.hint(); row = 0; paint(); focusBox(); };
+$('again').onclick = () => { round++; kind == 'book' ? openBook() : start({ against: race, anew: true }); focusBox(); };
+$('retry').onclick = () => { round++; kind == 'book' ? openBook() : start({ anew: true }); focusBox(); };
+$('race').onclick = () => { start({ against: st.best[P.id] }); focusBox(); };
+// At most five words: practice longer than the text itself makes people stop. The others are in Missed words.
+$('drill').onclick = () => { const w = text.words, some = [...new Set(weak().map(i => w[i]))].slice(0, 5); openWords('drill', drill(text.chars, text.pinyin, w, weak().filter(i => some.includes(w[i])))); focusBox(); };
+$('up').onclick = () => setExercise($('up').dataset.ex);
+$('next').onclick = () => {
+  if (area == 'book') Object.keys(st.book).length ? openBook() : load(find(st.id) ? st.id : todo(level));
+  else if (nextId()) load(nextId());
+  else return addPage();
+  focusBox();
+};
+// Enter goes on from the end screen
+for (const id of ['endh', 'goh']) $(id).addEventListener('keydown', e => { if (e.key == 'Enter' && !e.repeat && now() - ended > 600) { e.preventDefault(); $(id).closest('.over').querySelector('.main').click(); } });
+$('result').onclick = e => send(e.target, { text: resultLine() });
+// A tap must not take the focus out of the field, or an Android keyboard closes and opens again
+document.addEventListener('mousedown', e => { if (document.activeElement == $('box') && e.target != $('box') && e.target.closest('button,#sheet,#bar')) e.preventDefault(); });
+$('sheet').onclick = e => {
+  const c = e.target.closest('[data-i]');
+  if (c) showPop(+c.dataset.i); else hidePop();
+  if (!typer.done && matchMedia('(pointer:fine)').matches) $('box').focus({ preventScroll: true });
+};
+document.addEventListener('click', e => { if (!e.target.closest('#sheet,#pop')) hidePop(); });
+addEventListener('keydown', e => { if (e.key == 'Escape') hidePop(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keepRun(); pause(); return; } renew(); if (typer && !typer.done && ms > 0 && !$('work').hidden) go(); });
+addEventListener('pagehide', keepRun);
+setInterval(() => { if (since) { $('time').textContent = clock(elapsed()); if (race) ghost(); } }, 250);
+
+for (const id of ['camera', 'photo', 'photo2']) {
+  $(id).addEventListener('click', () => { if (window.OCR) OCR.prepare().catch(() => {}); });     // load while the camera is open
+  $(id).addEventListener('change', e => { const f = e.target.files[0]; if (f) openPhoto(f); e.target.value = ''; });
+}
+$('paste').onclick = () => { editing = null; openCheck({}); $('pagetext').focus(); };
+$('cancel').onclick = () => { closeForm(); addPage(); };
+$('leave').onclick = () => {
+  if (changed() && !confirm('Throw this text away?')) return;
+  const page = editing; closeForm(); page ? openArea('mine') : addPage();
+};
+let wait; const typing = () => { clearTimeout(wait); wait = setTimeout(() => { pageInfo(); keepDraft(); }, 250); };
+$('pagetitle').oninput = typing; $('pagetext').oninput = () => { $('make').disabled = false; grow(); typing(); };
+for (const e of ['click', 'keyup', 'focus']) $('pagetext').addEventListener(e, () => { if (printed.length) follow(); });
+addEventListener('pagehide', () => { if (unfinished()) keepDraft(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && unfinished()) keepDraft(); });
+$('make').onclick = () => {
+  const page = putPage($('pagetitle').value, Lesson.clean($('pagetext').value), editing);
+  if (!page) return pageInfo();
+  const again = editing && P && P.own && P.page.id == page.id; closeForm(); load(again ? P.id : page.id + '-1'); focusBox();
+};
+// A photo dropped anywhere: without this the browser leaves the site to show it
+document.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) { e.preventDefault(); if (!$('add').hidden) openPhoto(f); } });
+// Word and Excel put a picture of the table next to its text. Then the text counts
+document.addEventListener('paste', e => {
+  const d = e.clipboardData, f = !$('add').hidden && d && d.files[0], t = f ? d.getData('text/plain') : '';
+  if (f && !(HAN.test(t) && t != f.name)) { e.preventDefault(); openPhoto(f); }
+});
+const zoom = on => { $('shot').classList.toggle('zoomed', on); $('zoom').textContent = on ? 'Smaller' : 'Larger'; if (!$('mark').hidden) follow(); };
+$('zoom').onclick = () => zoom(!$('shot').classList.contains('zoomed'));
+$('gquit').onclick = () => { if (!game || !game.quit()) openGames(); };           // the words played so far still count
+$('gother').onclick = () => openGames();
+$('savecopy').onclick = saveCopy;
+$('loadcopy').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadCopy(f); e.target.value = ''; });
+addEventListener('hashchange', () => withWords(openLink));
+// The site is open in two tabs: take over what the other one saved
+addEventListener('storage', e => { if (e.key == KEY || e.key == PAGES) sync(); });
+addEventListener('pageshow', e => { if (e.persisted) sync(); });       // Back brings an old copy of the page
+function sync() {
+  const saved = fetchSaved(KEY), { id, ex, trad, letters, pinyin, aloud, size, from } = st;
+  if (saved) st = Object.assign(tidy(saved), { id, ex, trad, letters, pinyin, aloud, size, from });
+  Sound.on = st.sound; pages = tidyPages(fetchSaved(PAGES) || pages); renew();
+}
+function renew() { if (!game) area == 'me' ? openMe() : menus(); }
+
+// ---------- start: a link, else where the student stopped
+// A new day does not start with the exercise that is finished already, but with the next one of that text, then with the next text
+function moveOn() {
+  const at = PASSAGES.findIndex(p => p.id == st.id), had = starsOf(st.id), k = st.letters ? -1 : had.indexOf(0);
+  if (at < 0 || st.run && st.run.id == st.id || st.game.days[Progress.day(Date.now())] || !had[st.letters ? 0 : ORDER.indexOf(st.ex)]) return;
+  if (k >= 0) return st.ex = ORDER[k];
+  const p = [...PASSAGES.slice(at), ...PASSAGES.slice(0, at)].find(p => !starsOf(p.id)[0]);
+  if (p) { st.id = p.id; st.ex = 'copy'; }
+}
+function boot() {
+  if (!openLink()) load(st.id);
+}
+Sound.on = st.sound; fit(); moveOn();
+ready(() => { const d = fetchSaved(DRAFT); if (window.Lesson && isObj(d) && typeof d.text == 'string' && d.text.trim()) { editing = pages.find(p => p.id == d.id) || null; openCheck({ title: String(d.title || ''), text: d.text, note: 'You had not finished this text.' }); first = ''; } });
+if (location.hash.startsWith('#page') || /^my/.test(st.id) || st.ex != 'copy' && !st.letters) { view('wait'); menus(); withWords(boot); }
+else { boot(); ready(() => { menus(); if (kind == 'page' && P) about(); }); }      // now with meanings
+})();

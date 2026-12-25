@@ -1,0 +1,77 @@
+/* Word rain and Same sound. Colours come from the variables on :root in index.html. */
+.g-box{--red:var(--seal,#c42a1c);--han:"Kaiti SC",STKaiti,KaiTi,"PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif;--read:var(--py,system-ui,sans-serif);
+position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(min(1240px,100%) - 2*max(16px,3vw));margin:16px auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:16px;line-height:1.35}
+.g-box [lang=zh-Hant]{--han:"Kaiti TC",BiauKai,DFKai-SB,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif}
+.g-box [hidden]{display:none!important}
+.g-full{position:fixed;z-index:5;margin:0;border:0;border-radius:0;touch-action:pinch-zoom;overscroll-behavior:contain}
+.g-say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.g-top{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:0 22px;min-height:52px;padding:4px 16px;background:var(--blue);color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums}
+.g-top b{font-size:22px}
+/* the page's Stop button lies over the right end */
+.g-full .g-top{gap:0 14px;min-height:60px;padding:4px calc(100px + env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left))}
+.g-lives{display:flex;gap:4px}
+.g-lives i{width:20px;height:20px;border:2px solid #fff;border-radius:5px 4px 6px 4px;background:var(--red)}
+.g-lives .g-gone{background:none;opacity:.4}
+.g-count{display:inline-block}
+.g-last{margin-left:auto;padding-left:20px;overflow:hidden;text-overflow:ellipsis;opacity:.92}.g-last b{font:400 24px/1.2 var(--han)}.g-full .g-last{display:none}
+.g-mid{position:relative;flex:1;min-height:0;overflow:hidden;contain:strict}
+
+/* the copybook page the words fall over. Words move by transform only. */
+.g-sky{position:absolute;inset:0;background:linear-gradient(var(--grid2) 1px,transparent 1px) 0 -1px/56px 56px,linear-gradient(90deg,var(--grid2) 1px,transparent 1px) 50% 0/56px 56px;border-bottom:3px solid var(--red)}
+.g-word{position:absolute;left:0;top:0;padding-bottom:20px;will-change:transform;contain:layout style}
+.g-face{display:grid;grid-auto-flow:column;grid-auto-columns:var(--g);padding-right:1px}
+.g-face b{display:grid;place-items:center;height:var(--g);margin-right:-1px;border:1px solid var(--grid);background:var(--paper);font:400 calc(var(--g)*.7)/1 var(--han)}
+.g-word i{position:absolute;left:50%;bottom:0;min-width:100%;height:20px;transform:translateX(-50%);text-align:center;white-space:nowrap;font:normal 600 15px/18px var(--read);color:var(--done);background:linear-gradient(var(--done),var(--done)) 0 100%/calc(var(--p,0)*100%) 3px no-repeat}
+.g-word u{position:absolute;left:0;right:1px;bottom:20px;height:6px;background:var(--done);transform-origin:0 0}
+.g-now b{background:var(--now)}
+.g-hit,.g-lost{z-index:2}
+.g-word.g-hit i{color:var(--ink);background:none;animation:g-out .65s both}.g-hit u{display:none}
+.g-hit .g-face{border-radius:7px 5px 8px 5px;background:var(--red);animation:g-stamp .65s both}
+.g-hit .g-face b{color:#fff;background:none;border-color:transparent}
+.g-hit .g-face::after{content:"";position:absolute;inset:0 0 20px;border:3px solid var(--red);border-radius:9px;animation:g-ring .45s ease-out both}
+.g-box em{position:absolute;left:50%;top:-6px;z-index:3;padding:1px 9px;border-radius:20px;background:var(--now);color:var(--ink);font:normal 700 15px/22px var(--read);white-space:nowrap;animation:g-rise .65s ease-out both}
+.g-box .g-under{top:auto;bottom:-24px}
+.g-lost b{color:var(--bad);border-color:var(--bad)}.g-lost{animation:g-out 2.4s both}
+@keyframes g-stamp{0%{transform:scale(1.5) rotate(-9deg);opacity:0}18%{transform:scale(.94) rotate(-4deg);opacity:1}30%,70%{transform:rotate(-4deg);opacity:1}100%{transform:rotate(-4deg);opacity:0}}
+@keyframes g-ring{0%{transform:scale(.8);opacity:0}25%{opacity:.8}100%{transform:scale(1.55);opacity:0}}
+@keyframes g-rise{0%{transform:translate(-50%,14px) scale(.6);opacity:0}25%{transform:translate(-50%,-12px);opacity:1}75%{opacity:1}100%{transform:translate(-50%,-22px);opacity:0}}
+@keyframes g-out{0%,80%{opacity:1}100%{opacity:0}}
+.g-fell{position:absolute;z-index:3;left:8px;bottom:8px;width:max-content;max-width:calc(100% - 16px);margin:0;padding:5px 14px 6px;border-radius:8px;background:var(--ink);color:var(--paper);font-family:var(--read);text-align:center}
+.g-fell b,.g-told b{font:400 24px/1.2 var(--han)}
+.g-won{position:absolute;z-index:3;left:50%;top:50%;width:2.5em;margin:-1.25em;padding:.18em 0 .2em;border-radius:.2em .14em .24em .14em;background:var(--red);color:#fff;font:700 min(64px,17vh)/1.08 "Songti SC",STSong,SimSun,"Noto Serif SC","Noto Sans CJK SC",serif;text-align:center;animation:g-seal .4s cubic-bezier(.2,1.6,.5,1) both}
+@keyframes g-seal{0%{transform:scale(2.2) rotate(-14deg);opacity:0}100%{transform:rotate(-5deg);opacity:1}}
+.g-box .g-cover{position:absolute;inset:52px 0 0;z-index:4;width:100%;border:0;border-radius:0;font-size:24px;font-weight:700;color:var(--ink);background:none}
+.g-full .g-cover{top:60px}
+.g-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--paper);opacity:.86}
+.g-box .g-cover:focus-visible{outline-offset:-4px}
+.g-type{flex:none;position:relative;padding:6px;background:var(--paper)}
+.g-field{display:block;width:100%;height:46px;padding:4px 14px;border:2px solid var(--done);border-radius:8px;background:var(--paper);color:var(--ink);font:400 22px/1.2 var(--han)}
+.g-box .g-field:focus{border-color:var(--focus);outline:1px solid var(--focus);outline-offset:0}
+.g-tip{position:absolute;left:6px;right:6px;bottom:100%;z-index:3;margin:0;padding:8px 14px;border-radius:8px;background:var(--now);color:var(--ink)}
+/* a phone on its side with the keyboard open: the field moves up into the score line */
+.g-flat{display:grid;grid-template:60px minmax(0,1fr)/auto minmax(0,1fr) calc(100px + env(safe-area-inset-right));background:var(--blue)}
+.g-flat .g-top{grid-area:1/1;padding-right:8px}.g-flat .g-type{grid-area:1/2;background:none;padding:7px 0}.g-flat .g-mid{grid-area:2/1/3/4;background:var(--paper)}.g-flat .g-tip{bottom:auto;top:100%}
+
+/* Same sound */
+.g-line{flex:none;height:6px;background:var(--line)}
+.g-line i{display:block;height:100%;background:var(--focus);transform-origin:0 0;will-change:transform}
+.g-ask{position:absolute;inset:0;display:flex;flex-direction:column;overflow:auto;padding:12px 18px}
+.g-text{margin:auto auto 0;max-width:22em;padding-top:20px;font:400 calc(clamp(24px,min(7.4vw,5vh),54px)*var(--k,1))/2 var(--han)}
+.g-gap{position:relative;display:inline-block;margin:0 .14em}
+.g-gap i{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);white-space:nowrap;font:normal 600 max(17px,.42em)/1.2 var(--read);color:var(--soft)}
+.g-gap>b{display:block;height:1.34em;padding:0 .08em;text-align:center;font-weight:400;line-height:1.28;border:1px solid var(--grid);background:var(--now)}
+.g-gap.g-hit>b{color:#fff;background:var(--red);border-color:var(--red);border-radius:.18em .12em .2em .12em;animation:g-seal .28s cubic-bezier(.2,1.6,.5,1) both}
+.g-gap.g-shown>b{color:var(--bad);background:none;border-color:var(--bad)}
+.g-told{min-height:3.4em;margin:12px auto auto;max-width:34em;text-align:center;font-family:var(--read);font-size:clamp(16px,2.4vh,22px)}
+.g-clue{font-size:22px}
+.g-bar{flex:none;display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:1px;background:var(--line);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.g-box .g-choice{display:flex;align-items:center;justify-content:center;gap:10px;min-height:clamp(76px,12vh,120px);padding:6px 4px;border:0;border-radius:0;background:var(--paper);color:var(--ink)}
+.g-choice small{color:var(--soft);font-size:15px}
+.g-choice b{font:400 min(clamp(34px,5vh,50px),calc(18vw/var(--len,1)))/1.2 var(--han);white-space:nowrap}
+.g-box .g-choice:focus-visible{outline-offset:-4px}
+@media(hover:hover){.g-box .g-choice:hover{background:var(--grid2)}}
+.g-box .g-choice:active{background:var(--now)}
+.g-box .g-choice.g-yes{background:var(--red);color:#fff}.g-yes small{color:#fff}
+.g-box .g-choice.g-no{color:var(--bad)}.g-no b{text-decoration:line-through}
+@media(max-width:420px){.g-full .g-top{gap:0 11px}.g-box .g-choice{flex-direction:column;gap:0}}
+@media(prefers-reduced-motion:reduce){.g-box *,.g-face::after{animation-name:g-out!important}.g-gap>b,.g-won{animation:none!important}}

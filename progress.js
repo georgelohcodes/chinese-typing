@@ -1,0 +1,167 @@
+// The game rules: stars, points, ranks, days in a row, seals. No page code, so it can be tested on its own.
+// Stars and points come from accuracy only. Speed is shown but never asked for.
+(function (root) {
+  const GOAL = 100;                       // points a day
+  // The ranks of the old imperial exams. from: points needed.
+  const RANKS = [
+    [0, '童生', 'tóngshēng', 'Beginner'], [200, '秀才', 'xiùcai', 'County scholar'], [800, '举人', 'jǔrén', 'Provincial scholar'],
+    [2000, '贡士', 'gòngshì', 'Capital scholar'], [4000, '进士', 'jìnshì', 'Palace scholar'], [8000, '探花', 'tànhuā', 'Third in the palace exam'],
+    [14000, '榜眼', 'bǎngyǎn', 'Second in the palace exam'], [22000, '状元', 'zhuàngyuan', 'First in the palace exam']
+  ].map(([from, zh, py, en]) => ({ from, zh, py, en }));
+  // Seals to collect. Each is a number the student has reached (see facts) and the number needed.
+  const SEALS = [
+    ['open', '开卷', 'kāijuàn', 'Opened the book', 'Type your first 5 characters', 'done', 1],     // app.js gives it while the student types
+    ['full', '满分', 'mǎnfēn', 'Full marks', 'Finish an exercise with no mistake and no hint', 'full', 1],
+    ['row', '连珠', 'liánzhū', 'String of pearls', '50 characters right in a row', 'run', 50],
+    ['three', '三关', 'sānguān', 'Three gates', 'Five stars in all three exercises of one passage', 'three', 1],
+    ['hundred', '百字', 'bǎi zì', 'Hundred characters', 'Type 100 characters', 'chars', 100],
+    ['thousand', '千字文', 'qiānzìwén', 'Thousand characters', 'Type 1,000 characters', 'chars', 1000],
+    ['tenthousand', '万字', 'wàn zì', 'Ten thousand characters', 'Type 10,000 characters', 'chars', 10000],
+    ['days3', '三日', 'sān rì', 'Three days', 'Reach your goal 3 days in a row', 'streak', 3],
+    ['days7', '七日', 'qī rì', 'A full week', 'Reach your goal 7 days in a row', 'streak', 7],
+    ['days30', '满月', 'mǎnyuè', 'Full moon', 'Reach your goal 30 days in a row', 'streak', 30],
+    ['fix', '温故', 'wēngù', 'Review the old', 'Clear 20 missed words', 'fixed', 20],
+    ['own', '自学', 'zìxué', 'Self-study', 'Finish a page from your own book', 'own', 1],
+    ['rain', '词雨', 'cíyǔ', 'Word rain', 'Type 30 words in one Word rain', 'rain', 30],
+    ['pick', '慧眼', 'huìyǎn', 'Sharp eye', '15 right in a row in Pick the word', 'pick', 15],
+    ['stars', '满天星', 'mǎntiānxīng', 'Sky full of stars', 'Collect 150 stars', 'stars', 150],
+    ['all', '通关', 'tōngguān', 'Through every level', 'Finish a passage in each HSK level, 1 to 6', 'levels', 6]
+  ].map(([id, zh, py, en, how, fact, need]) => ({ id, zh, py, en, how, fact, need }));
+
+  // The present for each day the goal is reached, always in this order: Simplified, Traditional, pinyin, meaning
+  const IDIOMS = `水滴石穿|水滴石穿|shuǐ dī shí chuān|Dripping water wears through stone
+日积月累|日積月累|rì jī yuè lěi|Day by day and month by month, it adds up
+熟能生巧|熟能生巧|shú néng shēng qiǎo|Practice makes perfect
+温故知新|溫故知新|wēn gù zhī xīn|Go over the old and learn something new
+画龙点睛|畫龍點睛|huà lóng diǎn jīng|Painting the dragon's eyes: the last touch that brings it to life
+胸有成竹|胸有成竹|xiōng yǒu chéng zhú|The bamboo is ready in your mind before you paint it: you know what you will do
+愚公移山|愚公移山|yú gōng yí shān|The old man who moved the mountains: keep going and it can be done
+妙笔生花|妙筆生花|miào bǐ shēng huā|Flowers grow from a wonderful brush: beautiful writing
+一举两得|一舉兩得|yī jǔ liǎng dé|One move, two gains
+闻鸡起舞|聞雞起舞|wén jī qǐ wǔ|Up with the rooster to practise
+开卷有益|開卷有益|kāi juàn yǒu yì|Open a book and you gain something
+画蛇添足|畫蛇添足|huà shé tiān zú|Drawing a snake and adding feet: one touch too many
+塞翁失马|塞翁失馬|sài wēng shī mǎ|The old man lost his horse: bad luck can turn out well
+入木三分|入木三分|rù mù sān fēn|Ink that sinks deep into the wood: strong brush writing
+循序渐进|循序漸進|xún xù jiàn jìn|Step by step, in good order
+雪中送炭|雪中送炭|xuě zhōng sòng tàn|Sending charcoal in the snow: help when it is needed most
+青出于蓝|青出於藍|qīng chū yú lán|Blue comes from the indigo plant and is deeper: students can become better than their teacher
+对牛弹琴|對牛彈琴|duì niú tán qín|Playing music to a cow: speaking to the wrong listener
+持之以恒|持之以恆|chí zhī yǐ héng|Keep at it, steadily
+亡羊补牢|亡羊補牢|wáng yáng bǔ láo|Mending the fence after a sheep is lost: it is not too late to put it right
+马到成功|馬到成功|mǎ dào chéng gōng|Success as soon as the horse arrives
+狐假虎威|狐假虎威|hú jiǎ hǔ wēi|The fox borrows the tiger's power
+一鸣惊人|一鳴驚人|yī míng jīng rén|One call and everyone is amazed
+铁杵成针|鐵杵成針|tiě chǔ chéng zhēn|An iron rod can be ground into a needle
+名列前茅|名列前茅|míng liè qián máo|Among the first names on the list
+学无止境|學無止境|xué wú zhǐ jìng|There is no end to learning
+锲而不舍|鍥而不捨|qiè ér bù shě|Keep carving and do not let go`.split('\n').map(l => l.split('|')).map(([zh, t, py, en]) => ({ zh, t, py: py.split(' '), en }));
+  const goalDays = days => Object.values(days).filter(d => d.ok).length;
+
+  const num = x => Number.isFinite(x) && x > 0 ? Math.floor(x) : 0;
+  const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+
+  // The day by the student's own clock: '2026-12-25'
+  function day(time) {
+    const d = new Date(time);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  const before = key => { const [y, m, d] = key.split('-').map(Number); return day(new Date(y, m - 1, d - 1, 12)); };
+
+  // Saved data, or a fresh start. Damaged parts are dropped.
+  function clean(g) {
+    const out = { points: 0, goal: GOAL, chars: 0, done: 0, full: 0, run: 0, streak: 0, fixed: 0, own: 0, rain: 0, pick: 0, days: {}, stars: {}, seals: {} };
+    if (!isObj(g)) return out;
+    for (const k of ['points', 'chars', 'done', 'full', 'run', 'streak', 'fixed', 'own', 'rain', 'pick']) out[k] = num(g[k]);
+    if ([50, 100, 200].includes(g.goal)) out.goal = g.goal;
+    if (isObj(g.days)) for (const k of Object.keys(g.days).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)).sort().slice(-400)) { const d = g.days[k]; if (isObj(d) && num(d.p)) out.days[k] = { p: num(d.p), ok: !!d.ok }; }
+    if (isObj(g.stars)) for (const k in g.stars) { const s = g.stars[k]; if (Array.isArray(s)) out.stars[k] = [0, 1, 2].map(i => Math.min(5, num(s[i]))); }
+    if (isObj(g.seals)) for (const s of SEALS) if (num(g.seals[s.id])) out.seals[s.id] = num(g.seals[s.id]);
+    return out;
+  }
+
+  // Five stars, for accuracy only. slips: characters missed or hinted.
+  function stars(total, slips) {
+    if (!total) return 0;
+    const r = total / (total + slips);
+    return slips === 0 ? 5 : slips === 1 || r >= .95 ? 4 : r >= .9 ? 3 : r >= .8 ? 2 : 1;
+  }
+  // How many slips fewer give the next star
+  function toNext(total, slips) {
+    const s = stars(total, slips);
+    if (s === 5 || !total) return 0;
+    let n = slips; while (stars(total, n) <= s) n--;
+    return slips - n;
+  }
+
+  // Days in a row with the goal reached. One free day in every seven does not break it. Today may still be open.
+  function streak(days, today) {
+    let key = today, n = 0, since = 7;
+    if (!days[key]?.ok) key = before(key);
+    for (let i = 0; i < 4000; i++, key = before(key)) {
+      if (days[key]?.ok) { n++; since++; continue; }
+      if (since < 6 || !days[before(key)]?.ok) break;
+      since = 0;
+    }
+    return n;
+  }
+
+  function rank(points) {
+    let i = 0; while (i + 1 < RANKS.length && points >= RANKS[i + 1].from) i++;
+    const next = RANKS[i + 1] || null;
+    return { ...RANKS[i], n: i, next, left: next ? next.from - points : 0, part: next ? (points - RANKS[i].from) / (next.from - RANKS[i].from) : 1 };
+  }
+
+  // One finished exercise or game.
+  // e: { kind: 'page' | 'words' | 'rain' | 'pick', id, ex: 0-2, own, total, slips, run, right, fixed }
+  // Returns the new state and what was won: points by reason, stars, new seals, new rank.
+  function add(saved, e, now = Date.now()) {
+    const g = clean(saved), today = day(now), old = rank(g.points), won = { points: 0, why: [], stars: 0, better: 0, seals: [], rank: null, goal: false };
+    const give = (n, text) => { n = num(n); if (n) { won.points += n; won.why.push([n, text]); } };
+    const total = num(e.total), slips = num(e.slips), right = 'right' in e ? num(e.right) : Math.max(0, total - slips), memory = e.kind === 'page' && e.ex > 0;
+    give(right * (memory ? 2 : 1), e.kind === 'page' || e.kind === 'words' ? memory ? 'for ' + right + ' right from memory' : 'right first time' : 'words right');
+    if (e.kind === 'page') {
+      won.stars = stars(total, slips);
+      const s = g.stars[e.id] || [0, 0, 0], had = s[e.ex] || 0;
+      won.better = Math.max(0, won.stars - had);
+      if (won.better) { s[e.ex] = won.stars; g.stars[e.id] = s; give(won.better * (e.own ? Math.min(10, Math.ceil(total / 4)) : 10), won.better === 1 ? 'for 1 new star' : `for ${won.better} new stars`); }
+      if (total && !slips) g.full++;
+      if (e.own) g.own++;
+    }
+    if (num(e.fixed)) { g.fixed += num(e.fixed); give(num(e.fixed) * 5, num(e.fixed) === 1 ? 'for 1 missed word cleared' : `for ${num(e.fixed)} missed words cleared`); }
+    if (e.kind === 'rain') g.rain = Math.max(g.rain, right);
+    if (e.kind === 'pick') g.pick = Math.max(g.pick, num(e.run)); else if (e.kind !== 'rain') { g.run = Math.max(g.run, num(e.run)); g.chars += total; }
+    g.done++;
+    const d = g.days[today] || { p: 0, ok: false };
+    d.p += won.points;
+    if (!d.ok && d.p >= g.goal) { d.ok = true; won.goal = true; give(20, 'for reaching today’s goal'); d.p += 20; }
+    if (d.p) g.days[today] = d;
+    if (won.goal) won.idiom = IDIOMS[(goalDays(g.days) - 1) % IDIOMS.length];
+    g.points += won.points;
+    g.streak = Math.max(g.streak, streak(g.days, today));
+    const f = facts(g);
+    for (const s of SEALS) if (!g.seals[s.id] && f[s.fact] >= s.need) { g.seals[s.id] = now; won.seals.push(s); }
+    if (rank(g.points).n > old.n) won.rank = rank(g.points);
+    return { state: g, won };
+  }
+  // The numbers the seals ask for
+  function facts(g) {
+    const all = Object.values(g.stars);
+    return { ...g, stars: all.reduce((n, s) => n + s[0] + s[1] + s[2], 0), three: all.filter(s => s.every(x => x === 5)).length,
+      levels: new Set(Object.keys(g.stars).filter(k => /^[1-6]-\d+$/.test(k) && g.stars[k].some(Boolean)).map(k => k[0])).size };
+  }
+
+  // The prize closest to hand, for the end screen: today's goal first, then the rank or seal that is nearly there. part: 0 to 1.
+  const UNITS = { chars: 'character', stars: 'star', fixed: 'cleared word', streak: 'day' };
+  function next(saved, now = Date.now()) {
+    const g = clean(saved), today = day(now), got = g.days[today] ? g.days[today].p : 0, r = rank(g.points), f = { ...facts(g), streak: streak(g.days, today) };
+    const to = (left, unit, what) => `${left.toLocaleString('en')} ${unit}${left === 1 ? '' : 's'} to ${what}`;
+    if (got < g.goal) return { id: 'goal', text: to(g.goal - got, 'point', 'today’s goal'), part: got / g.goal };
+    const all = SEALS.filter(s => !g.seals[s.id] && UNITS[s.fact] && f[s.fact] < s.need).map(s => ({ id: s.id, text: to(s.need - f[s.fact], UNITS[s.fact], `the seal ${s.zh}, ${s.en}`), part: f[s.fact] / s.need }));
+    if (r.next) all.push({ id: 'rank', text: to(r.left, 'point', `your next rank, ${r.next.zh}, ${r.next.en}`), part: r.part });
+    return all.sort((a, b) => b.part - a.part)[0] || null;
+  }
+
+  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, add, facts, goalDays, next };
+  if (typeof module !== 'undefined') module.exports = api; else root.Progress = api;
+})(this);

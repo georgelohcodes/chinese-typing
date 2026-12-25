@@ -1,0 +1,20 @@
+{
+  "name": "chinese-typing",
+  "version": "1.0.0",
+  "description": "Learn Chinese by typing it",
+  "scripts": {
+    "test": "node test/all.js",
+    "build": "node build.js",
+    "students": "node test/students.js",
+    "bundle": "node bundle.js",
+    "docs": "node -e \"const f=require('fs');f.rmSync('docs',{recursive:true,force:true});f.cpSync('dist/site','docs',{recursive:true});f.writeFileSync('docs/.nojekyll','')\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "opencc-js": "^1.4.2",
+    "pinyin-pro": "^3.29.5"
+  },
+  "private": true
+}

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Chinese typing practice</title>
+<meta name="description" content="Learn Chinese by typing it: passages for HSK 1 to 9, or a photo of a page from your own book.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#2141a8">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon.png" sizes="48x48"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="games.css"></head><body>
+<header><div class="in">
+<div class="top"><h1>Chinese typing<span> practice</span></h1><div><button id="status" title="Progress"></button>
+<button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div></div>
+<div class="navs"><nav class="seg" id="areas" aria-label="What to do"></nav><div class="seg" id="levels" role="group" aria-label="HSK level"></div></div>
+<div id="list" role="group" aria-label="Passage"></div>
+</div></header>
+<main>
+<p id="wait" class="in sec" hidden>Loading…</p>
+<div id="work">
+<div class="in">
+<div class="tools">
+<div class="seg" id="exercises" role="group" aria-label="Exercise"></div>
+<button id="pinyin">Show pinyin</button>
+<button id="options" aria-expanded="false" aria-controls="opts">Options</button>
+<div id="opts">
+<div class="seg" id="script" role="group" aria-label="Script"><button id="simp" lang="zh" aria-label="Simplified" title="Simplified">简体</button><button id="trad" lang="zh-Hant" aria-label="Traditional" title="Traditional">繁體</button></div>
+<div class="seg" role="group" aria-label="How to type"><button id="hanzi">Chinese keyboard</button><button id="letters">Pinyin letters</button></div>
+<div class="seg sizes" role="group" aria-label="Text size"><button data-size="0" aria-label="Normal text">A</button><button data-size="1" aria-label="Large text">A</button><button data-size="2" aria-label="Very large text">A</button></div>
+<button id="aloud" hidden>Read words aloud</button>
+</div>
+<span id="need" hidden>“Fill the gaps” and “From pinyin” need the Chinese keyboard.<button id="how">How to add it</button></span>
+</div>
+<p id="hard"></p>
+<div id="page"><div id="sheet" lang="zh"></div><div id="stamp" role="img" hidden></div></div>
+</div>
+<div id="pop" role="status" hidden></div>
+<div id="bar"><div class="in">
+<div class="row"><input id="box" type="text" aria-label="Type here" aria-describedby="msg" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+<button id="hint">Hint</button><button id="again">Restart</button>
+<div class="nums"><span><b id="row">0</b> in a row</span><span>Time <b id="time">0:00</b></span><span>Mistakes <b id="miss">0</b></span><span>Left <b id="left"></b></span></div></div>
+<p id="msg" role="status"></p></div></div>
+<section id="end" class="over" hidden><div class="in"><h2 id="endh" tabindex="-1"></h2>
+<div id="five"></div><p id="tip"></p>
+<div id="won"></div>
+<div class="big"><div><b id="cpm"></b><span id="cpmname"></span></div><div><b id="acc"></b>accuracy</div><div><b id="etime"></b>time</div></div>
+<div id="near" class="near"></div>
+<div class="row"><button id="drill">Practise missed words</button><button id="up"></button><button id="next">Next passage</button><button id="retry">Try again</button><button id="race">Race your best</button><button id="result">Send result</button></div>
+<div id="missed" class="missed"></div></div></section>
+<div class="in"><details id="trans"><summary>English meaning</summary><p id="en"></p></details></div>
+</div>
+<section id="add" class="in sec" hidden>
+<div id="pick">
+<h2>Practise a page from your book</h2>
+<p>Take a photo of the page you read today. The Chinese on it becomes typing practice.</p>
+<div class="row"><label class="file main" id="cameral">Take a photo<input type="file" id="camera" accept="image/*" capture="environment"></label><label class="file main">Choose a photo<input type="file" id="photo" accept="image/*"></label><button id="paste">Type or paste text</button></div>
+<p class="soft">The photo stays on this device. The first one takes longer, because the reader (about 9 MB) has to load.</p>
+</div>
+<div id="check" hidden>
+<div id="shot"><div id="frame"><canvas id="pic" role="img" aria-label="Your photo"></canvas><div id="mark" hidden></div></div><button id="zoom">Larger</button></div>
+<div>
+<div id="reading"><p id="step" role="status"></p><progress id="prog" max="1" value="0" aria-label="Reading the photo"></progress><p id="meanwhile" class="soft" hidden>You can type something else while you wait. “My pages” tells you when this page is ready.</p><button id="cancel">Cancel</button></div>
+<div id="form">
+<p id="note" role="status"></p>
+<label>Title<input id="pagetitle" type="text" maxlength="30" autocomplete="off" lang="zh"></label>
+<label>Text to practise<textarea id="pagetext" lang="zh" spellcheck="false" autocomplete="off"></textarea></label>
+<p id="pageinfo" class="soft" role="status"></p>
+<div class="row"><button id="make" class="main">Save and practise</button><label class="file"><span id="photo2name">Other photo</span><input type="file" id="photo2" accept="image/*"></label><button id="leave">Cancel</button></div>
+</div>
+</div>
+</div>
+</section>
+<section id="empty" class="in sec" hidden><h2>No missed words</h2><p>Words you miss, and words you need a hint for, are saved here. Then you can practise them together.</p></section>
+<section id="play" hidden>
+<div id="gmenu" class="in sec"><h2>Games</h2><p>Every word you get right is a point. Words you miss go to “Missed words”.</p>
+<div class="seg" id="gfrom" role="group" aria-label="Words from"></div><p id="gneed" class="soft"></p><div id="glist"></div></div>
+<div id="stage" hidden></div>
+<div id="gover" class="over" hidden><div class="in"><h2 id="goh" tabindex="-1"></h2>
+<div id="gwon"></div>
+<div class="big"><div><b id="gright"></b>words right</div><div><b id="grun"></b>in a row</div><div><b id="gbest"></b>your best</div></div>
+<div id="gmissed" class="missed"></div><div id="gnear" class="near"></div>
+<div class="row"><button id="gagain" class="main">Play again</button><button id="gother">Back to games</button></div></div></div>
+</section>
+<section id="me" class="in sec" hidden>
+<div id="rank"></div><div id="daily"></div><div id="calendar"></div><div id="numbers"></div>
+<div class="wide"><h2 id="sealsh"></h2><ul id="seals"></ul></div>
+<div class="wide"><h2 id="idiomsh"></h2><p class="soft">Each day you reach your goal brings a new one.</p><div id="idioms"></div></div>
+<div class="wide"><h3>Keep your progress</h3><p class="soft">Everything is saved in this browser only. Save a copy to move it to another phone or computer.</p>
+<div class="row"><button id="savecopy">Save a copy</button><label class="file">Load a copy<input type="file" id="loadcopy" accept=".json,application/json"></label><button id="install" hidden>Add to home screen</button></div></div>
+</section>
+</main>
+<button id="gquit" hidden>Stop</button>
+<script src="passages.js"></script><script src="engine.js"></script><script src="progress.js"></script><script src="sound.js"></script><script src="app.js"></script>
+<!-- The page works without these for the first seconds. app.js waits for them where it needs them. -->
+<script type="later" src="hsk.js"></script><script type="later" src="vendor/pinyin-pro.js"></script><script type="later" src="lesson.js"></script><script type="later" src="meanings.js"></script><script type="later" src="games.js"></script><script type="later" src="ocr/ocr.js"></script><script type="later" src="offline.js"></script>
+</body></html>

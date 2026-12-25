@@ -1,0 +1,274 @@
+// Plays both games in Chromium: phones with touch, a computer, a Chinese keyboard, letters, an iPhone's visible height.
+// Usage: node test/games.js [screenshot dir]. SITE=dir tests another copy of the site, ONLY=text runs some tests.
+const { chromium } = require('playwright'), eq = require('node:assert/strict'), path = require('path');
+const site = process.env.SITE || path.join(__dirname, '..'), shots = process.argv[2];
+const PHONE = { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const SMALL = { ...PHONE, viewport: { width: 320, height: 568 } }, PC = { viewport: { width: 1280, height: 800 } };
+const W = (z, p, en = 'test') => ({ z, k: z, p: p.split(' '), en });
+const THREE = [W('学生', 'xué shēng', 'student'), W('老师', 'lǎo shī', 'teacher'), W('苹果', 'píng guǒ', 'apple')];
+const LETTERS = { 学生: 'xuesheng', 老师: 'laoshi', 苹果: 'pingguo' };
+const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1').replace(/[\u0300-\u036f]/g, '');
+
+(async () => {
+  const b = await chromium.launch(), errors = [];
+  let failed = 0;
+  const run = async (name, opt, f, { real = false, eye = null } = {}) => {
+    const c = await b.newContext(opt), p = await c.newPage(), cdp = await c.newCDPSession(p);
+    p.setDefaultTimeout(5000);
+    p.on('pageerror', e => errors.push(name + ': ' + e.message));
+    if (!real) await p.clock.install();
+    // An iPhone: only visualViewport knows about the keyboard
+    if (eye) await p.addInitScript(e => {
+      const v = Object.assign(new EventTarget(), { scale: 1, offsetTop: 0, offsetLeft: 0, ...e });
+      Object.defineProperty(window, 'visualViewport', { value: v, writable: true });
+      window.keyboard = x => { Object.assign(v, x); v.dispatchEvent(new Event('resize')); };
+    }, eye);
+    await p.goto('file://' + site + '/index.html'); await p.waitForFunction(() => window.Games && window.HSK);
+    if (!real) await p.clock.pauseAt(Date.now() + 5000);               // time moves only in h.wait
+    await p.evaluate(() => { for (const e of document.body.children) e.hidden = true; window.root = document.createElement('div'); document.body.append(root); document.body.className = 'playing'; });
+    const h = {
+      cdp,
+      start: (game, more = {}) => p.evaluate(([game, more]) => {
+        window.ended = null; window.sounds = [];
+        window.g = Games.start(game, { root, letters: false, trad: false, play: n => sounds.push(n), onEnd: r => { window.ended = r; }, ...more, words: more.words || Games.words({ level: more.level || 1, trad: more.trad }) });
+      }, [game, more]),
+      wait: ms => real ? p.waitForTimeout(ms) : p.clock.runFor(ms),
+      open: async () => { await h.wait(1000); if (await p.locator('.g-cover').isVisible()) await p.locator('.g-cover').tap(); await h.wait(50); },   // the tap that opens a phone's keyboard
+      falling: () => p.$$eval('.g-word:not(.g-hit):not(.g-lost)', e => e.map(x => [...x.querySelectorAll('.g-face b')].map(y => y.textContent).join(''))),
+      type: async text => { await cdp.send('Input.insertText', { text }); await h.wait(20); },
+      compose: async (...steps) => { for (const t of steps) await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); },
+      right: async () => +(await p.textContent('.g-count b')), box: () => p.inputValue('.g-field'), ended: () => p.evaluate(() => ended),
+      lives: () => p.$$eval('.g-lives i:not(.g-gone)', e => e.length),
+      until: async n => { for (let i = 0; i < 60; i++) { const f = await h.falling(); if (f.length >= n) return f; await h.wait(200); } throw Error('never ' + n + ' words'); },
+      hide: () => p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }),
+      snap: async n => shots && p.screenshot({ path: shots + '/' + n + '.png' })
+    };
+    try { await f(p, h); console.log('ok   ' + name); }
+    catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e.message).split('\n').slice(0, 6).join('\n     ')); }
+    await c.close();
+  };
+  // Is each part inside the visible page, and high enough to use?
+  const inside = (p, parts, top, height) => p.evaluate(([parts, top, height]) => parts.filter(q => {
+    const r = document.querySelector(q).getBoundingClientRect();
+    return !(r.top >= top - 1 && r.bottom <= top + height + 1 && r.left >= -1 && r.right <= innerWidth + 1 && r.height >= 40);
+  }), [parts, top, height]);
+  const RAIN = ['.g-top', '.g-mid', '.g-field'], PICK = ['.g-top', '.g-mid', '.g-bar', '.g-text'];
+
+  const tests = [];
+  for (const [size, opt] of [['390x760', PHONE], ['320x568', SMALL], ['1280x800', PC]]) {
+    tests.push(['rain, Chinese keyboard, ' + size, opt, async (p, h) => {
+      await h.start('rain'); await h.open();
+      const [w] = await h.until(1);
+      await h.compose('n', 'ni', w); await h.wait(60);                 // the word itself, still in composition
+      eq.equal(await h.right(), 0, 'judged while composing');
+      await h.type(w); eq.equal(await h.right(), 1); eq.equal(await h.box(), '');
+      await h.type('龘'); eq.equal(await h.box(), '', 'text that matches nothing is cleared'); eq.equal(await h.right(), 1); eq.equal(await h.lives(), 3);
+      for (let i = 0; i < 6; i++) await h.type((await h.until(1))[0]);
+      const n = await h.right(), two = await h.until(2);
+      await h.type(two.join('')); eq.equal(await h.right(), n + two.length, 'several at once');
+      await h.snap('rain-' + size);
+      eq.deepEqual(await inside(p, RAIN, 0, opt.viewport.height), []);
+      eq.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
+    }]);
+    tests.push(['same sound, ' + size, opt, async (p, h) => {
+      await h.start('pick', { level: 2 }); await h.wait(50); await h.snap('pick-' + size);
+      eq.deepEqual(await inside(p, PICK, 0, opt.viewport.height), []);
+      const last = opt == SMALL ? 4 : 19;
+      for (let i = 0; i <= last; i++) {
+        const keys = await p.$$eval('.g-choice:not([hidden])', e => e.map(k => [k.lastChild.textContent, k.offsetHeight, k.offsetWidth]));
+        eq.ok(keys.length >= 2 && keys.length <= 4, 'choices'); eq.equal(new Set(keys.map(k => k[0])).size, keys.length, 'different');
+        eq.ok(keys.every(k => k[1] >= 44 && k[2] >= 44), 'big enough to tap');
+        if (opt == PC) await p.keyboard.press('1'); else await p.locator('.g-choice').first().tap();
+        const ok = await p.evaluate(() => sounds.filter(x => x != 'end').at(-1) == 'right');
+        eq.equal(await p.$$eval('.g-yes', e => e.length), 1);
+        if (i == last) break;
+        if (!ok) { await h.wait(1300); eq.equal(await p.$$eval('.g-yes', e => e.length), 1, 'the right one stays 1.5 seconds'); }
+        await h.wait(ok ? 750 : 300); eq.equal(await p.$$eval('.g-yes', e => e.length), 0);
+      }
+      if (opt == SMALL) return;
+      await h.wait(2000); const r = await h.ended();
+      eq.equal(r.right + r.wrong, 20); eq.equal(r.results.length, 20); eq.equal(r.results.filter(x => x.ok).length, r.right); eq.ok(r.run <= r.right); eq.equal(await p.$$eval('.g-box', e => e.length), 0);
+    }]);
+  }
+  tests.push(
+    ['one character at a time', PC, async (p, h) => {
+      await h.start('rain', { words: THREE }); const [w] = await h.until(1);
+      await h.type(w[0]); eq.equal(await h.box(), w[0]); await h.type(w[1]); eq.equal(await h.right(), 1); eq.equal(await h.box(), '');
+    }],
+    ['letters: typed, a wrong letter is dropped, v and u for ü', PC, async (p, h) => {
+      await h.start('rain', { letters: true, words: [W('女儿', 'nǚ ér'), W('绿', 'lǜ'), W('旅行', 'lǚ xíng')] });
+      const how = { 女儿: 'nuer', 绿: 'lv', 旅行: 'luxing' };
+      for (let i = 1; i < 7; i++) {
+        const [w] = await h.until(1);
+        if (w == '旅行') { await p.keyboard.type('luq'); eq.equal(await h.box(), 'lu'); eq.equal(await p.textContent('.g-now > i'), 'lu'); await p.keyboard.type('xing'); } else await p.keyboard.type(how[w]);
+        eq.equal(await h.right(), i, w); eq.equal(await h.box(), ''); how.绿 = 'lu'; how.女儿 = 'nver';
+      }
+      eq.equal(await h.lives(), 3);
+    }],
+    ['letters: one long composition, as on Android', PHONE, async (p, h) => {
+      const how = { 学生: 'xuesheng', 很: 'hen' };
+      await h.start('rain', { letters: true, words: [W('学生', 'xué shēng'), W('很', 'hěn')] }); await h.open();
+      const steps = w => [...w].map((c, i) => w.slice(0, i + 1));
+      let old = '';
+      for (let i = 1; i < 6; i++) {
+        const [w] = await h.until(1);
+        // From the second word on the keyboard brings the old letters back. They hold h, e, n and must not clear 很.
+        await h.compose(old + how[w][0]); eq.equal(await h.right(), i - 1, 'old letters counted again');
+        await h.compose(...steps(how[w]).slice(1).map(t => old + t)); eq.equal(await h.right(), i, w + ' is cleared without a commit'); old += how[w];
+      }
+    }],
+    ['letters: no two with the same letters, no two that touch', PC, async (p, h) => {
+      const words = [...'是事市试十时石使'].map((z, i) => W(z, i < 4 ? 'shì' : i < 7 ? 'shí' : 'shǐ')).concat([W('时间', 'shí jiān'), W('西', 'xī'), W('西安', 'xī ān'), W('先', 'xiān'), ...THREE, W('大学', 'dà xué'), W('大学生', 'dà xué shēng'), W('妈妈', 'mā ma'), W('猫', 'māo')]);
+      const way = Object.fromEntries(words.map(w => [w.z, w.p.map(plain).join('')]));
+      await h.start('rain', { letters: true, words });
+      await p.evaluate(way => {
+        window.bad = []; window.most = 0;
+        (function look() {
+          const d = [...document.querySelectorAll('.g-word:not(.g-hit):not(.g-lost)')].map(e => ({ z: [...e.querySelectorAll('.g-face b')].map(x => x.textContent).join(''), r: e.getBoundingClientRect() }));
+          most = Math.max(most, d.length);
+          for (const a of d) for (const b of d) if (a != b) {
+            if (way[a.z].startsWith(way[b.z])) bad.push(a.z + ' ' + b.z);
+            if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) bad.push(a.z + ' touches ' + b.z);
+          }
+          requestAnimationFrame(look);
+        })();
+      }, way);
+      for (let i = 0; i < 29; i++) { await p.keyboard.type(way[(await h.until(1))[0]]); await h.wait(i < 14 ? 300 : 3200); }
+      eq.deepEqual(await p.evaluate(() => bad), []); eq.ok(await p.evaluate(() => most) >= 3, 'several at once');
+    }],
+    ['three lives, then the end', PHONE, async (p, h) => {
+      await h.start('rain', { words: THREE }); await h.open();
+      await h.type((await h.until(1))[0]);
+      const lost = (await h.until(1))[0];
+      for (let i = 0; i < 80 && await h.lives() == 3; i++) await h.wait(200);
+      eq.equal(await h.lives(), 2); eq.ok((await p.textContent('.g-fell')).includes(THREE.find(x => x.z == lost).en), 'its meaning'); await h.wait(300); await h.snap('rain-lost');
+      for (let i = 0; i < 200 && await h.lives(); i++) await h.wait(200);
+      eq.equal(await h.lives(), 0); eq.equal(await h.ended(), null, 'the last word stays a moment'); await h.wait(2300);
+      const r = await h.ended(); eq.equal(r.name, 'rain'); eq.equal(r.right, 1); eq.equal(r.wrong, 3); eq.equal(r.run, 1); eq.equal(r.results.find(x => x.z == lost).ok, false); eq.ok(r.ms > 35000 && r.ms < 60000, r.ms + ' ms');
+      eq.deepEqual(await p.evaluate(() => sounds), ['right', 'wrong', 'wrong', 'wrong', 'end']);
+    }],
+    ['30 words clear a round, also with only 3 words', PC, async (p, h) => {
+      await h.start('rain', { words: THREE });
+      while (await h.right() < 30) { await h.type((await h.until(1))[0]); await h.wait(100); }
+      await h.wait(400); await h.snap('rain-won'); await h.wait(1200);
+      const r = await h.ended(); eq.equal(r.right, 30); eq.equal(r.run, 30); eq.equal(r.wrong, 0); eq.deepEqual(r.results.map(x => x.ok), [true, true, true]);
+    }],
+    ['letters where a Chinese keyboard is expected: a tip', PC, async (p, h) => {
+      await h.start('rain', { words: THREE }); const [w] = await h.until(1);
+      await p.keyboard.type('xue'); eq.ok(await p.isVisible('.g-tip')); await p.click('.g-tip button'); await p.fill('.g-field', ''); await p.keyboard.type(LETTERS[w]); eq.equal(await h.right(), 1);
+    }],
+    ['pause: no keyboard, field left, tab hidden', PHONE, async (p, h) => {
+      await h.start('rain'); await h.wait(1000); eq.ok(await p.isVisible('.g-cover'), 'no keyboard came: asks for a tap'); await h.snap('rain-pause');
+      const at = () => p.$eval('.g-word', e => e.getBoundingClientRect().top), one = await at(); await h.wait(3000); eq.equal(await at(), one, 'stands still');
+      await p.locator('.g-cover').tap(); await h.wait(2000); eq.ok(await at() > one); eq.ok(await p.evaluate(() => document.activeElement.className == 'g-field'));
+      await p.evaluate(() => document.activeElement.blur()); eq.ok(await p.isVisible('.g-cover')); await p.locator('.g-cover').tap(); eq.ok(!await p.isVisible('.g-cover'));
+      await h.hide(); eq.ok(await p.isVisible('.g-cover'));
+    }],
+    ['same sound: 60 seconds, not while an answer shows or the tab is hidden', PC, async (p, h) => {
+      const left = async () => +(await p.textContent('.g-time b'));
+      await h.start('pick'); await h.wait(10000); eq.ok(Math.abs(await left() - 50) <= 1);
+      await h.hide(); await h.wait(20000); eq.ok(Math.abs(await left() - 50) <= 1);
+      await p.keyboard.press('2'); eq.equal(await p.$$eval('.g-yes', e => e.length), 0, 'no answers while paused');
+      await p.click('.g-cover'); await h.wait(51500); const r = await h.ended(); eq.equal(r.right + r.wrong, 0); eq.ok(r.ms >= 59000 && r.ms <= 61000);
+    }],
+    ['same sound: words without a sentence show their meaning, too few words are filled up', PHONE, async (p, h) => {
+      const [stone] = await p.evaluate(() => Games.questions({ z: '石', k: '石', p: ['shí'], en: 'stone' }, false)); eq.equal(stone.text, null); eq.ok(stone.others.length > 1);
+      eq.equal(await p.evaluate(() => Games.questions({ z: '学生', k: '学生', p: ['xué', 'shēng'], en: 'student' }, false).length), 0, 'nothing sounds the same');
+      await h.start('pick', { words: THREE }); await h.wait(50); eq.match(await p.textContent('.g-count'), /0\/20/); await p.evaluate(() => g.stop());
+      await h.start('pick', { words: [W('石', 'shí', 'stone'), W('湿', 'shī', 'wet'), W('室', 'shì', 'room')] }); await h.wait(50); eq.match(await p.textContent('.g-told'), /stone|wet|room/); await h.snap('pick-meaning');
+    }],
+    ['Traditional text in both games', PHONE, async (p, h) => {
+      await h.start('rain', { trad: true, level: 4 }); await h.open(); const [w] = await h.until(1);
+      eq.ok(await p.evaluate(w => PASSAGES.some(P => P.t.includes(w)), w)); await h.type(w); eq.equal(await h.right(), 1); await p.evaluate(() => g.stop());
+      eq.deepEqual(await p.evaluate(() => {
+        const all = PASSAGES.map(P => P.t).join('\n'), bad = [];
+        for (let l = 1; l <= 7; l++) for (const w of Games.words({ level: l, trad: true })) for (const q of Games.questions(w, true)) bad.push(...q.others.filter(o => !all.includes(o)));
+        return bad;
+      }), []);
+    }],
+    ['every question has exactly one right answer', PC, async p => {
+      eq.deepEqual(await p.evaluate(() => {
+        const bad = [], read = {}, key = p => p.map(Engine.plain).join(' '), pairs = [/[他她它]/, /[的地得]/, /[做作]/, /[进近]/, /[个各]/];
+        const all = [1, 2, 3, 4, 5, 6, 7].flatMap(level => Games.words({ level })); for (const P of PASSAGES) { const c = [...P.s]; c.forEach((x, i) => { const ix = P.w.flatMap((w, j) => w == P.w[i] ? [j] : []); (read[ix.map(j => c[j]).join('')] ||= new Set()).add(key(ix.map(j => P.p[j]))); }); }
+        const sounds = (z, k) => read[z]?.has(k) || key(PINYIN_FIXES[z] || pinyinPro.pinyin(z, { type: 'array' })) == k;
+        for (let l = 1; l <= 7; l++) {
+          let n = 0;
+          for (const w of all.filter(w => w.level == l)) for (const q of Games.questions(w, false)) {
+            const o = q.others; n++;
+            if (!o.length || o.length > 3 || o.includes(w.z) || new Set(o).size < o.length) bad.push(w.z + ': ' + o);
+            for (const x of o) if ([...x].length != [...w.z].length || !sounds(x, key(w.p)) || pairs.some(r => r.test(w.z) && r.test(x) && w.z.replace(r, '') == x.replace(r, ''))) bad.push(w.z + ' and ' + x);
+            if (q.text && q.text.join('').length > 60) bad.push('long: ' + q.text);
+          }
+          if (n < 40) bad.push(`level ${l} has only ${n}`);
+        }
+        return bad.slice(0, 10);
+      }), []);
+    }],
+    ['quit(): what was played counts, else it says no', PHONE, async (p, h) => {
+      const quit = () => p.evaluate(() => g.quit());
+      await h.start('rain', { words: THREE }); await h.open(); await h.until(1); eq.equal(await quit(), false); eq.equal(await h.ended(), null);
+      await h.type((await h.until(1))[0]); await p.evaluate(() => document.activeElement.blur()); eq.equal(await quit(), true, 'also in a pause');
+      const r = await h.ended(); eq.equal(r.right, 1); eq.equal(r.results.length, 1); eq.equal(await p.evaluate(() => root.children.length), 0); eq.equal(await quit(), false, 'only once');
+    }],
+    ['stop() leaves nothing behind', PC, async (p, h) => {
+      const count = async () => { let n = 0; for (const e of ['window', 'document', 'visualViewport', 'document.body', 'root']) { const { result } = await h.cdp.send('Runtime.evaluate', { expression: e }); n += (await h.cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId })).listeners.length; } return n; };
+      const before = await count();
+      await p.evaluate(() => {                                            // every timer that is still waiting
+        window.open = new Set();
+        for (const [set, clear] of [['setTimeout', 'clearTimeout'], ['setInterval', 'clearInterval'], ['requestAnimationFrame', 'cancelAnimationFrame']]) {
+          const s = window[set], c = window[clear];
+          window[set] = (f, ...a) => { const id = s((...x) => { if (set != 'setInterval') open.delete(set + id); f(...x); }, ...a); open.add(set + id); return id; };
+          window[clear] = id => { open.delete(set + id); c(id); };
+        }
+      });
+      for (const game of ['rain', 'pick']) {
+        await h.start(game); await h.wait(500); eq.ok(await count() > before); eq.ok(await p.evaluate(() => open.size) > 0);
+        await p.evaluate(() => { g.stop(); g.stop(); });
+        eq.equal(await count(), before, 'listeners'); eq.equal(await p.evaluate(() => open.size), 0, 'timers'); eq.equal(await p.evaluate(() => root.children.length), 0);
+        await h.wait(70000); eq.equal(await h.ended(), null, 'no onEnd'); eq.equal(await p.evaluate(() => open.size), 0, 'timers later');
+      }
+    }],
+    ['reduced motion: a time bar, nothing falls', { ...PHONE, reducedMotion: 'reduce' }, async (p, h) => {
+      await h.start('rain'); await h.open(); await h.until(1);
+      const at = () => p.$eval('.g-word', e => [e.getBoundingClientRect().top, e.querySelector('u').getBoundingClientRect().width]), a = await at();
+      await h.wait(5000); const z = await at(); eq.equal(a[0], z[0]); eq.ok(z[1] < a[1] * .75); await h.snap('rain-calm');
+    }]);
+  // The keyboard of an iPhone covers the page, and Safari may push the page up
+  for (const [w, high, top] of [[320, 300, 0], [320, 300, 150], [390, 330, 0], [667, 190, 0]]) {
+    const all = w > 600 ? 375 : 640;
+    tests.push([`visible part ${w}x${high}, pushed up ${top}`, { ...PHONE, viewport: { width: w, height: all } }, async (p, h) => {
+      await h.start('rain'); await h.wait(300); await p.evaluate(x => keyboard(x), { height: high, offsetTop: top }); await h.wait(1000);
+      eq.ok(!await p.isVisible('.g-cover'), 'the keyboard is open: no cover');
+      const [word] = await h.until(1); eq.deepEqual(await inside(p, RAIN, top, high), []);
+      await h.type(word); eq.equal(await h.right(), 1); await h.snap(`keyboard-${w}x${high}-${top}`);
+      eq.ok(await p.evaluate(() => [...document.querySelectorAll('.g-lives,.g-count,.g-row,.g-field')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect())
+        .every(r => r.right <= innerWidth - 92 || r.top >= visualViewport.offsetTop + 52)), 'the corner of the Stop button is free');
+    }, { eye: { width: w, height: all } }]);
+  }
+  // A slow phone, played for real
+  const speed = ['smooth with the processor slowed 4 times', PHONE, async (p, h) => {
+    await h.start('rain', { level: 3 }); await h.open(); for (let i = 0; i < 8; i++) { await h.type((await h.until(1))[0]); await h.wait(60); }
+    await h.until(2); await h.cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    // Processor time of the page itself, so a busy computer does not change the result
+    await h.cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+    const get = async () => Object.fromEntries((await h.cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
+    const a = await get(); await h.wait(3000); const z = await get(), frames = 3 * 60;
+    const busy = 1000 * (z.TaskDuration - a.TaskDuration) / frames, layouts = z.LayoutCount - a.LayoutCount, styles = z.RecalcStyleCount - a.RecalcStyleCount;
+    const fps = await p.evaluate(() => new Promise(done => { let n = 0, t0; const go = t => { t0 ??= t; if (t - t0 >= 2000) done(n / (t - t0) * 1000); else { n++; requestAnimationFrame(go); } }; requestAnimationFrame(go); }));
+    const [ms, hit] = await p.evaluate(() => {
+      const e = document.querySelector('.g-word:not(.g-hit):not(.g-lost)'), box = document.querySelector('.g-field'), t = performance.now();
+      box.value = [...e.querySelectorAll('.g-face b')].map(x => x.textContent).join(''); box.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      return [performance.now() - t, e.classList.contains('g-hit')];
+    });
+    console.log(`     ${busy.toFixed(2)} ms of work a frame (16.7 is all there is), ${layouts} layouts and ${styles} style passes in 3 seconds, ${fps.toFixed(0)} frames a second on this computer now; a right word is stamped after ${ms.toFixed(1)} ms`);
+    eq.ok(hit); eq.ok(ms < 50, 'reaction'); eq.ok(busy < 3, 'work per frame ' + busy); eq.ok(layouts < 20, 'layouts ' + layouts);
+  }, { real: true }];
+
+  const only = process.env.ONLY, todo = tests.filter(t => !only || t[0].includes(only));
+  const next = async () => { for (let t; (t = todo.shift());) await run(...t); };
+  await Promise.all([next(), next(), next(), next()]);
+  if (!only || speed[0].includes(only)) await run(...speed);          // alone, so the others do not slow it
+  await b.close();
+  if (errors.length) console.log('page errors:', errors);
+  process.exit(failed || errors.length ? 1 : 0);
+})();
