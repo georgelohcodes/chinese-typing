@@ -332,12 +332,15 @@ function about() {
   a.replaceChildren(...(hard.length ? [...hard, '.'] : []));
   if (P.own) $('own').append(el('span', { className: 'own' }, el('button', { id: 'edit', textContent: 'Edit', onclick: () => editPage(P.page) }), el('button', { id: 'link', hidden: location.protocol == 'file:', textContent: SEND + ' link', onclick: e => sendLink(P.page, e.target) }), el('button', { id: 'del', textContent: 'Delete', onclick: () => deletePage(P.page) })));
 }
+// What the word at the yellow square means: two senses at most, and none that shows Chinese characters, because those are the question
+const sense = i => i < text.chars.length ? meaning(wordText(i)[0]).split(';').map(x => x.trim()).filter(x => x && !HAN.test(x)).slice(0, 2).join('; ') : '';
 function paint() {
   cells.forEach((c, i) => {
     if (c.className == 'br') return;
     const typed = !only || only[i], han = HAN.test(text.chars[i]);
     c.className = 'c' + (typed && han && i < typer.pos ? ' done' : '') + (typer.misses[i] ? ' miss' : '') + (i == typer.pos ? ' now' : '') + (typer.hints[i] || typer.misses[i] && kind != 'page' ? ' show' : '') + (i >= typer.pos && read.has(i) ? ' read' : '') + (only ? typed && han ? ' hole' : ' given' : '');
   });
+  $('sense').hidden = kind == 'page'; if (kind != 'page') $('sense').textContent = sense(typer.pos);
   const left = order.filter(i => i >= typer.pos).length;
   $('box').classList.toggle('wrong', typer.state == 'wrong');
   $('box').placeholder = st.letters && kind == 'page' && typer.pos == order[0] ? 'Type: ' + Engine.plain(text.pinyin[typer.pos]) : 'Type here';

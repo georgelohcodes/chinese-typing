@@ -63,8 +63,8 @@ const CHECKS = {
     const py = () => p.evaluate(() => getComputedStyle(document.querySelector('#sheet .c i')).visibility == 'visible');
     await put({ mode: 'speak' }); await open('speak'); eq.equal(await py(), false); eq.equal(await p.textContent('#peek'), 'Show pinyin'); await p.click('#peek'); eq.equal(await py(), true); eq.equal(await p.textContent('#peek'), 'Hide pinyin');
     await put({}); await open('speak'); eq.equal(await py(), true, 'remembered'); eq.equal(await p.evaluate(() => JSON.parse(localStorage['hanzi-typing-v1']).pinyin), false, 'other texts stay as they were');
-    await put({ mode: 'type' }); await open('type'); eq.equal(await py(), true); eq.equal(await p.isVisible('#peek'), false, 'pinyin is the question here');
-    await p.click('#back'); await on('home'); await p.click('[data-id="1-2"]'); if (await p.isVisible('#choose')) await p.click('[data-mode=type]'); await on('work'); eq.equal(await p.isVisible('#peek'), false); eq.equal(await py(), false);
+    await put({ mode: 'type' }); await open('type'); eq.equal(await py(), true); eq.equal(await p.isVisible('#peek'), false, 'pinyin is the question here'); eq.match(await p.textContent('#sense'), /school/); await p.focus('#box'); await p.keyboard.insertText('学校'); await p.waitForFunction(() => /friend/.test(document.querySelector('#sense').textContent));
+    await p.click('#back'); await on('home'); await p.click('[data-id="1-2"]'); if (await p.isVisible('#choose')) await p.click('[data-mode=type]'); await on('work'); eq.equal(await p.isVisible('#peek'), false); eq.equal(await p.isVisible('#sense'), false); eq.equal(await py(), false);
   },
   'half done: a reload goes on, home says Continue': async ({ p, on }) => {
     await p.click('#go'); await p.click('[data-mode=type]'); await p.focus('#box'); await p.keyboard.insertText(await p.textContent('#sheet .now b')); await p.waitForTimeout(80); const n = await p.locator('#sheet .done').count(); eq.ok(n);
