@@ -18,7 +18,12 @@ const LEVELS = [1, 2, 3, 4, 5, 6, 7], levelName = l => l > 6 ? '7–9' : String(
 const plural = (n, word) => n.toLocaleString('en') + ' ' + word + (n == 1 ? '' : 's');
 
 // The word lists, the pinyin tool, the games and the photo reader come after this file, so that the first passage is on screen early
-const ready = fn => document.readyState == 'complete' ? fn() : addEventListener('load', () => fn(), { once: true });
+// A tap before that is answered at once with "Loading", and done as soon as it can be
+const ready = fn => {
+  if (document.readyState == 'complete') return fn();
+  if (!document.querySelector('.busy')) document.body.append(el('div', { className: 'busy', textContent: 'Loading…' })); document.querySelector('.busy').setAttribute('role', 'status');
+  addEventListener('load', () => { for (const b of document.querySelectorAll('.busy')) b.remove(); fn(); }, { once: true });
+};
 // For all that needs Lesson. On a bad connection its files can be missing
 const withWords = fn => ready(() => {
   if (window.Lesson) return fn();
@@ -305,7 +310,7 @@ function advance(before, bad) {
   if (st.aloud && typed.length && mode() == 'type') sayWords(typed);
   if (typer.done) return finish();
   if (typer.pos != before) { seeNow(); keepRun(); }
-  if (mode() == 'both') turn();
+  if (mode() == 'both') { if (micOn && !typer.done && !toRead() && read.has(typer.pos) && typed.length && nearEnd() && !Speech.on) listen(); turn(); }
 }
 const FIRST = 5;                              // characters to the first seal, so that a new student wins something in the first minute
 const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -346,7 +351,7 @@ function keepRun() {
 
 // ---------- reading aloud
 // read: characters that were heard. In "speak" they count as done at once, in "both" they are typed afterwards.
-let read = new Set, tries = {}, tell = '', micOn = false, part = '', anchor = 0;
+let read = new Set, tries = {}, tell = '', micOn = false, waiting = 0, part = '', anchor = 0;
 const RULES = 'Your browser turns your voice into text. For that, Google or Apple may get the sound.';
 const END = /[。！？\n]/;
 const sentence = i => { let a = i, b = i; while (a > 0 && !END.test(text.chars[a - 1])) a--; while (b < text.chars.length - 1 && !END.test(text.chars[b])) b++; return [a, b]; };
@@ -363,12 +368,12 @@ function readAgain() {
 function micOff() { if (window.Speech) Speech.stop(); }
 const hush = () => { micOff(); if ($('mic')) micView(); };
 function micView() {
-  const on = !!window.Speech && Speech.on;
-  press($('mic'), on); $('mic').lastChild.textContent = on ? 'Listening' : 'Speak'; $('mic').setAttribute('aria-label', on ? 'Stop listening' : 'Speak');
+  const on = !!window.Speech && Speech.on, live = on && Speech.live; Sound.quiet(on);
+  press($('mic'), live); $('mic').classList.toggle('wait', on && !live); $('mic').lastChild.textContent = live ? 'Listening' : on ? 'Getting ready' : 'Speak'; $('mic').setAttribute('aria-label', on ? 'Stop listening' : 'Speak');
 }
-function setMode(m) {
-  if (!window.pinyinPro) return withWords(() => setMode(m));
-  st.mode = m; micOn = m != 'type'; save();
+function setMode(m, late = false) {
+  if (!window.pinyinPro) return withWords(() => setMode(m, true));
+  st.mode = m; micOn = m != 'type' && !late;      // late: the tap is over, and a browser starts the microphone only in a tap save();
   if (kind == 'book') openBook(); else if (kind == 'drill') start(); else { keepRun(); start(); }
   focusBox();
 }
@@ -376,19 +381,25 @@ function listen() { if (!typer.done && !document.hidden) Speech.start({ text: he
 const WHY = { 'not-allowed': 'The microphone is blocked. Allow it for this site in your browser, then press “Speak”.', 'service-not-allowed': 'This browser does not allow speech here. On an iPhone, turn Siri on and open the site in Safari.', network: 'Speech needs the internet. Check your connection, then press “Speak”.',
   'audio-capture': 'No microphone was found.', 'language-not-supported': 'This browser cannot hear Chinese. Try Chrome or Safari.', silent: 'I stopped listening. Press “Speak” to go on.' };
 function micState(state, why) {
+  clearTimeout(waiting);
+  if (state == 'wait') { tell = ms || since ? tell : 'If your browser asks, allow the microphone. Start when the button turns red.'; waiting = setTimeout(() => { if (Speech.on && !Speech.live) { tell = 'The microphone is not on yet. Allow it, or press the button again.'; paint(); } }, 6000); paint(); }
+  if (state == 'on') { if (!ms && !since || /microphone/.test(tell)) tell = 'Now read aloud, from the yellow square. ' + RULES; paint(); }
   if (state == 'off') { micOn = false; pause(); tell = WHY[why] || 'Speech stopped. Press “Speak” to try again.'; paint(); }
   micView();
 }
+// Both: the last characters of a sentence are being typed. The microphone starts now, so that it is ready for the next one
+const nearEnd = () => { const b = sentence(typer.pos)[1]; return order.filter(i => i >= typer.pos && i <= b).length < 3 && order[order.length - 1] > b; };
 // Both: read, then type, then read the next sentence
 function turn() {
   if (typer.done || !micOn) return;
-  const r = toRead(); if (r == Speech.on) return;
+  const r = toRead(); if (r == Speech.on || !r && Speech.on && nearEnd()) return;
   if (r) { tell = 'Now read the next sentence aloud.'; anchor = typer.pos; listen(); } else { hush(); tell = 'Good. Now type that sentence.'; }
   paint(); if (!r) focusBox();
 }
 // What the browser heard. Before it is final only an unbroken run counts, so that a guess is never a mistake.
 function heard(guesses, final, id) {
   if (typer.done || $('work').hidden) return;
+  if (mode() == 'both' && !toRead()) return;
   if (id != part) { part = id; anchor = place(); }
   let a = sentence(Math.min(anchor, text.chars.length - 1))[0]; if (a) a = sentence(a - 1)[0];      // from the sentence before: some browsers send old words again
   const limit = mode() == 'both' ? sentence(typer.pos)[1] : text.chars.length;
@@ -920,7 +931,7 @@ $('options').onclick = () => { const open = $('opts').classList.toggle('open'); 
 for (const b of document.querySelectorAll('.sizes button')) b.onclick = () => { st.size = +b.dataset.size; save(); menus(); focusBox(); };
 $('hint').onclick = () => { typer.hint(); row = 0; if (mode() == 'speak' || mode() == 'both' && toRead()) sayIt(typer.pos); paint(); focusBox(); };
 for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.mode);
-$('mic').onclick = () => { micOn = !micOn; micOn ? listen() : hush(); tell = ''; micView(); paint(); if (mode() == 'both') focusBox(); };
+$('mic').onclick = () => { if (Speech.on && !Speech.live) micOff(); else micOn = !micOn; tell = ''; micOn ? listen() : hush(); micView(); paint(); if (mode() == 'both') focusBox(); };
 $('again').onclick = () => { round++; kind == 'book' ? openBook() : start({ against: race, anew: true }); focusBox(); };
 $('retry').onclick = () => { round++; kind == 'book' ? openBook() : start({ anew: true }); focusBox(); };
 $('race').onclick = () => { start({ against: st.best[P.id] }); focusBox(); };

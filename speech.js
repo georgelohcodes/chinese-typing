@@ -38,32 +38,53 @@
 
   // ---------- the microphone
   const Rec = root.SpeechRecognition || root.webkitSpeechRecognition;
-  let rec = null, wanted = false, quick = 0;
-  // on.text(alternatives, final, which), on.state('on' | 'off', why)
+  // An iPhone sends one text that keeps growing and says "final" only at the very end. So a short silence ends a phrase too:
+  // what was there by then is judged at once, and `used` characters at the start of the text are not looked at again.
+  const PAUSE = 800, UNIT = /[\p{Script=Han}\d]/u;
+  const size = t => [...t].filter(c => UNIT.test(c)).length;
+  function rest(t, n) { const c = [...t]; let i = 0; while (n > 0 && i < c.length) if (UNIT.test(c[i++])) n--; return c.slice(i).join(''); }
+  let rec = null, wanted = false, quick = 0, timer = 0, live = false;
+  // on.text(alternatives, final, which), on.state('wait' | 'on' | 'off', why). 'on' only when the microphone really runs: before that the
+  // browser may still ask for permission, and an iPhone needs a moment after it.
   function start(on) {
     if (!Rec) return false;
     wanted = true; if (rec) return true;
-    const r = rec = new Rec(), began = Date.now(); let why = '', first = 0;
+    const r = rec = new Rec(), began = Date.now(); let why = '', first = 0, used = 0, phrase = 0, shown = '';
     r.lang = 'zh-CN'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 3;
+    const give = (all, final) => { const left = all.map(t => rest(t, used)); if (size(left[0])) on.text(left, final, r.n + ':' + phrase); if (final) phrase++; };
+    const running = () => { if (rec == r && !live) { live = true; on.state('on'); } };
+    r.onaudiostart = running; r.onstart = () => setTimeout(running, 700);      // not every browser tells of the sound
     r.onresult = e => {
       if (rec != r) return;
+      running();
       quick = 0;
-      for (let i = Math.max(first, e.resultIndex || 0); i < e.results.length; i++) { const x = e.results[i]; on.text(Array.from(x, a => a.transcript), x.isFinal, r.n + ':' + i); if (x.isFinal) first = i + 1; if (rec != r) return; }
+      const list = Array.from(e.results).slice(first);
+      while (list.length && list[0].isFinal) {
+        clearTimeout(timer); shown = ''; first++;
+        const all = Array.from(list.shift(), a => a.transcript), n = size(all[0]), seen = used;
+        give(all, true); used = Math.max(0, seen - n); if (rec != r) return;
+      }
+      if (!list.length) return;
+      const all = list.length == 1 ? Array.from(list[0], a => a.transcript) : [list.map(x => x[0].transcript).join('')];
+      if (all[0] == shown) return;      // nothing new: the silence goes on
+      shown = all[0]; clearTimeout(timer);
+      timer = setTimeout(() => { if (rec != r) return; give(all, true); used = size(all[0]); }, PAUSE);
+      give(all, false);
     };
     r.onerror = e => { if (!['no-speech', 'aborted'].includes(e.error)) why = e.error || 'error'; };
     r.onend = () => {
       if (rec != r) return;
-      rec = null; quick = Date.now() - began < 1000 ? quick + 1 : 0;
+      clearTimeout(timer); rec = null; live = false; quick = Date.now() - began < 1000 ? quick + 1 : 0;
       if (wanted && !why && quick < 4) setTimeout(() => { if (wanted && !rec) start(on); }, 150);      // browsers stop after a silence
       else { wanted = false; quick = 0; on.state('off', why || 'silent'); }
     };
     r.n = ++start.n;
     try { r.start(); } catch { rec = null; wanted = false; on.state('off', 'error'); return false; }
-    on.state('on'); return true;
+    if (rec == r && !live) on.state('wait'); return true;
   }
   start.n = 0;
-  function stop() { wanted = false; quick = 0; const r = rec; rec = null; if (r) try { r.abort(); } catch {} }
+  function stop() { clearTimeout(timer); live = false; wanted = false; quick = 0; const r = rec; rec = null; if (r) try { r.abort(); } catch {} }
 
-  const api = { tokens, match, number, start, stop, can: !!Rec, get on() { return wanted; } };
+  const api = { tokens, match, number, rest, start, stop, can: !!Rec, get on() { return wanted; }, get live() { return live; } };
   if (typeof module !== 'undefined') module.exports = api; else root.Speech = api;
 })(typeof window == 'undefined' ? globalThis : window);

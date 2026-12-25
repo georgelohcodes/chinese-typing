@@ -25,7 +25,11 @@ window.OCR = (() => {
 
   // An engine: a worker, or the same code in the page itself where workers are not allowed. Every message gets one answer.
   let count = 0;
-  const ask = (w, m) => new Promise((ok, no) => { m.id = ++count; w.waiting.set(m.id, {ok, no}); w.postMessage(m); });
+  // An engine that is silent for so long is dead: a phone short of memory stops it without a word
+  const ask = (w, m) => new Promise((ok, no) => {
+    const late = setTimeout(() => no(fail('load', 'The reader does not answer')), 90000), end = f => x => { clearTimeout(late); f(x); };
+    m.id = ++count; w.waiting.set(m.id, {ok: end(ok), no: end(no)}); w.postMessage(m);
+  });
   const give = (w, d) => { const p = w.waiting.get(d.id); w.waiting.delete(d.id); if (p) 'error' in d ? p.no(fail('load', d.error)) : p.ok(d.ok); };
   const drop = (w, e) => { for (const p of w.waiting.values()) p.no(e); w.waiting.clear(); w.terminate(); };
   function inPage(text) {

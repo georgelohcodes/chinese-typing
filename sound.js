@@ -1,6 +1,6 @@
 // Small sounds made in the browser (no files), and words read aloud by the device's own Chinese voice.
 window.Sound = (() => {
-  let ctx = null, on = true;
+  let ctx = null, on = true, hush = false;
   // [start, frequency, length, loudness, wave]
   const N = { c: 523, d: 587, e: 659, g: 784, a: 880, C: 1047, D: 1175, E: 1319 };
   const TUNES = {
@@ -13,12 +13,12 @@ window.Sound = (() => {
   };
   // iPhones allow sound only when it is started during a tap. Typing does not count.
   function wake() {
-    if (!on) return;
+    if (!on || hush) return;
     try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume(); } catch {}
   }
-  for (const n of ['touchend', 'click']) addEventListener(n, wake, true);
+  for (const n of ['touchend', 'click']) addEventListener(n, e => { if (!(e.target.closest && e.target.closest('#mic,[data-mode=speak],[data-mode=both]'))) wake(); }, true);      // those taps start the microphone
   function play(name, step = 0) {
-    if (!on || !TUNES[name]) return;
+    if (!on || hush || !TUNES[name]) return;
     wake();
     try {
       const up = Math.pow(2, [0, 2, 4, 7, 9, 12, 9, 7, 4, 2][step % 10] / 12);       // the five notes of old Chinese music, up and down again
@@ -41,10 +41,12 @@ window.Sound = (() => {
     const v = voice(trad); if (!v) return false;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = .85;
-    if (then) { let once = () => { once = () => {}; then(); }; u.onend = u.onerror = () => once(); setTimeout(() => once(), 6000); }      // some browsers never say that they are done
+    if (then) { let once = () => { once = () => {}; then(); }; let late = setTimeout(() => once(), 1200); u.onend = u.onerror = () => { clearTimeout(late); once(); }; u.onstart = () => { clearTimeout(late); late = setTimeout(() => once(), 1000 + 600 * [...text].length); }; }      // some browsers never begin, or never say that they are done
     speechSynthesis.speak(u);
     return true;
   }
   try { speechSynthesis.getVoices(); } catch {}      // some browsers load the list only when asked
-  return { play, say, voice, get on() { return on; }, set on(v) { on = !!v; } };
+  // While the microphone runs: an iPhone has one sound channel, and sounds would take it away from the microphone
+  function quiet(v) { if (hush == v) return; hush = v; if (v && ctx) try { ctx.suspend(); } catch {}  }
+  return { play, say, voice, quiet, get on() { return on; }, set on(v) { on = !!v; } };
 })();
