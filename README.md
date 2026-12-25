@@ -12,7 +12,7 @@ Everything a web host needs is in the folder `dist/site`. `dist/chinese-typing-s
 
 - **Netlify Drop** (the quickest): open app.netlify.com/drop and drag the folder or the zip file onto the page. Sign up or log in within an hour, or the site is removed. New version: log in and drag the new folder onto the "Deploys" page of the same project.
 - **Cloudflare Pages**: log in at dash.cloudflare.com, create a Pages application, choose "Drag and drop your files", give it a name, drop the folder or the zip file, then deploy.
-- **GitHub Pages** (this repository): the site is the folder `docs` on the branch `main`. Settings, Pages, "Deploy from a branch", `main`, `/docs`. New version: `npm run bundle && npm run docs`, commit, push.
+- **GitHub Pages** (this repository): the site is the branch `gh-pages`, a copy of the folder `docs`: https://georgelohcodes.github.io/chinese-typing/. New version: `npm run bundle && npm run docs`, commit, push, then `npm run live`.
 
 These steps come from memory and from search summaries of the official pages (December 2026). The pages themselves could not be opened, so a button may have another name.
 
@@ -51,7 +51,7 @@ A passage is three lines, then an empty line. Put spaces between words and aroun
 
 `npm run build` lists the words above each passage's level. `node --test test/meanings.test.js` names words without a meaning.
 
-At the end run `npm run bundle`. It makes everything in `dist` again. Then run `npm run docs`, commit and push: GitHub Pages shows the new version.
+At the end run `npm run bundle`. It makes everything in `dist` again. Then run `npm run docs`, commit, push, and run `npm run live`: GitHub Pages shows the new version.
 
 ### A new HSK list
 
