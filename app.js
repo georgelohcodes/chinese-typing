@@ -42,7 +42,7 @@ function tidy(o) {
     id: typeof o.id == 'string' ? o.id : '1-1', ex: ORDER.includes(o.ex) ? o.ex : 'copy', size: [0, 1, 2].includes(o.size) ? o.size : 0,
     trad: !!o.trad, letters: !!o.letters, pinyin: !!o.pinyin, aloud: !!o.aloud, sound: o.sound !== false,
     best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), run: isObj(o.run) ? o.run : null, game: Progress.clean(o.game),
-    from: [1, 2, 3, 4, 5, 6, 'mine', 'book'].includes(o.from) ? o.from : 0, top: wholeNumbers(o.top)
+    from: [...LEVELS, 'mine', 'book'].includes(o.from) ? o.from : 0, top: wholeNumbers(o.top)
   };
 }
 // No title: the first words of the first line, without the name of the speaker
@@ -404,7 +404,7 @@ function finish() {
   const done = results(typer, text);
   st.book = updateBook(had, done, Date.now());
   const left = Object.keys(st.book).length, fixed = cleared(had, done);
-  const { state, won } = Progress.add(st.game, { kind: page ? 'page' : 'words', id: page ? P.id : '', ex: ORDER.indexOf(ex), own: page && !!P.own, total: typer.total, slips: ix.length, run: longest, fixed });
+  const { state, won } = Progress.add(st.game, { kind: page ? 'page' : 'words', id: page ? P.id : '', ex: ORDER.indexOf(ex), own: page && !!P.own, total: typer.total, slips: ix.length, run: longest, fixed, cpm: ex == 'copy' ? s.cpm : 0 });
   st.game = state; if (page) st.run = null;
   const best = page ? st.best[P.id] || 0 : 0, record = ex == 'copy' && page && s.cpm > best;
   if (record) st.best[P.id] = s.cpm;
@@ -616,7 +616,7 @@ function pageInfo() {
   $('pageinfo').textContent = !made.length ? $('pagetext').value.trim() ? all ? 'These characters are too rare to practise here.' : 'There is no Chinese in this text yet. Only Chinese characters become practice.' : '' : `${plural(all, 'character')}, about HSK ${levelName(made[0].level)}` + (made.length > 1 ? `, in ${made.length} parts` : '') + (used < all ? `. Only the first ${used.toLocaleString('en')} are used.` : '.');
   $('make').disabled = !made.length;
 }
-function forget(page) { for (let i = 1; i <= 8; i++) { delete st.game.stars[page.id + '-' + i]; delete st.best[page.id + '-' + i]; } }
+function forget(page) { st.game.log = st.game.log.filter(x => !x.id.startsWith(page.id + '-')); for (let i = 1; i <= 8; i++) { delete st.game.stars[page.id + '-' + i]; delete st.best[page.id + '-' + i]; } }
 function putPage(title, body, page) {
   const parts = Lesson.make(body, title);
   if (!parts.length) return null;
@@ -701,6 +701,7 @@ function openMe() {
   $('calendar').replaceChildren(el('h3', { textContent: days ? `${plural(days, 'day')} in a row` : 'Days in a row' }), el('div', { className: 'month' }, ...['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(t => el('small', { textContent: t })), ...squares), el('p', { className: 'soft', textContent: 'Reach your goal to fill a day. You can miss one day a week.' }));
   const F = Progress.facts(G), speed = Math.max(0, ...Object.values(st.best));
   $('numbers').replaceChildren(...[[G.chars.toLocaleString('en'), 'characters typed'], [`${sum(PASSAGES.map(p => sum(starsOf(p.id))))} of ${PASSAGES.length * 15}`, 'stars in the HSK passages'], [speed || '–', 'most characters a minute'], [G.run, 'most characters right in a row']].map(([n, t]) => el('div', {}, el('b', { textContent: n }), t)));
+  drawResults(); $('map').replaceChildren(...LEVELS.map(mapRow));
   $('sealsh').textContent = `Seals: ${Object.keys(G.seals).length} of ${Progress.SEALS.length}`;
   $('seals').replaceChildren(...Progress.SEALS.map(s => el('li', { className: G.seals[s.id] ? '' : 'off' }, seal(s.zh, 'large'), sr(G.seals[s.id] ? 'You have it: ' : 'Not yet: '), el('b', { textContent: s.en }), el('small', { textContent: s.how }), ...(G.seals[s.id] || s.need == 1 ? [] : [el('small', { className: 'soft', textContent: `${Math.min(F[s.fact], s.need).toLocaleString('en')} of ${s.need.toLocaleString('en')}` })]))));
   const idioms = Progress.IDIOMS.slice(0, Progress.goalDays(G.days));
@@ -708,6 +709,39 @@ function openMe() {
   $('idioms').replaceChildren(...idioms.map(i => el('div', {}, el('span', zh(st.trad ? i.t : i.zh)), el('small', { textContent: `${i.py.join(' ')}. ${i.en}.` }))));
   const add = window.Offline && Offline.canInstall && Offline.canInstall();
   $('install').hidden = !add; $('install').textContent = add == 'button' ? 'Install as an app' : 'Add to home screen'; if (add) $('install').onclick = async () => { const steps = await Offline.install(); if (typeof steps == 'string') $('install').textContent = steps; else renew(); };
+}
+// One level of the map: a square for each passage, filled as far as its stars go
+function mapRow(l) {
+  const list = PASSAGES.filter(p => p.level == l), begun = list.filter(p => sum(starsOf(p.id))).length;
+  return el('div', {}, el('h3', { textContent: `HSK ${levelName(l)}: ${begun} of ${list.length} done` }), el('div', { className: 'squares' }, ...list.map((p, i) => {
+    const n = sum(starsOf(p.id)), b = el('button', { title: st.trad ? p.titleT : p.title, className: n ? n > 14 ? 'full' : 'some' : '', onclick: () => { area = 'learn'; load(p.id); focusBox(); } }, String(i + 1), el('small', { textContent: n ? n > 14 ? '✓' : n + ' ★' : '' }));
+    b.setAttribute('aria-label', `${p.titleEn}, ${n} of 15 stars`); return b;
+  })));
+}
+// The last 30 results: accuracy and speed as lines, and all of them as a table
+function drawResults() {
+  const log = st.game.log.slice(-30), name = x => { const p = find(x.id); return p ? st.trad && p.titleT || p.title : 'A page'; }, date = x => new Date(x.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const tell = (x, value) => `${date(x)}, ${name(x)}, ${EX[ORDER[x.ex]].toLowerCase()}: ${value}`;
+  $('charts').replaceChildren(...(log.length < 2 ? [el('p', { className: 'soft', textContent: 'Finish two exercises. Then you see here how you improve.' })] : [
+    chart('Accuracy', log, x => x.a, v => v + '%', tell, 100), chart('Speed', log.filter(x => x.c), x => x.c, v => v + ' characters a minute', tell)]));
+  $('results').hidden = !log.length;
+  $('results').lastElementChild.replaceChildren(el('tr', {}, ...['Day', 'Passage', 'Exercise', 'Right', 'Speed'].map(t => el('th', { textContent: t }))), ...log.slice().reverse().map(x => el('tr', {}, ...[date(x), name(x), EX[ORDER[x.ex]], x.a + '%', x.c || '–'].map(t => el('td', { textContent: t })))));
+}
+function chart(title, log, value, say, tell, top) {
+  const box = el('figure', { className: 'chart' }, el('h3', { textContent: title })), v = log.map(value), t = Progress.trend(v);
+  if (!t) { box.append(el('p', { className: 'soft', textContent: 'Finish two “Copy it” exercises to see your speed.' })); return box; }
+  const W = 340, H = 130, L = 34, R = 10, step = top ? 10 : Math.max(10, Math.ceil(Math.max(...v) / 40) * 10), high = top || Math.ceil((Math.max(...v) + 1) / step) * step, low = top ? Math.min(90, Math.floor(Math.min(...v) / 10) * 10) : 0;
+  const x = i => L + i * (W - L - R) / (v.length - 1), y = n => 10 + (high - n) / (high - low) * (H - 20);
+  const s = (tag, o, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in o) e.setAttribute(k, o[k]); if (text != null) e.textContent = text; return e; };
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${title}: now ${say(t.now)}, before ${say(t.before)}` });
+  for (const n of [low, (low + high) / 2, high]) svg.append(s('line', { x1: L, x2: W - R, y1: y(n), y2: y(n), class: 'grid' }), s('text', { x: L - 6, y: y(n) + 4, 'text-anchor': 'end' }, Math.round(n)));
+  const at = s('line', { y1: 10, y2: H - 10, class: 'at' }), dot = s('circle', { r: 5 }), note = el('figcaption', { className: 'soft' });
+  svg.append(at, s('polyline', { points: v.map((n, i) => x(i).toFixed(1) + ',' + y(n).toFixed(1)).join(' ') }), dot);
+  const show = i => { dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(v[i])); at.setAttribute('x1', x(i)); at.setAttribute('x2', x(i)); note.textContent = tell(log[i], say(v[i])); };
+  const near = e => { const r = svg.getBoundingClientRect(); show(Math.max(0, Math.min(v.length - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (v.length - 1))))); };
+  svg.addEventListener('pointermove', near); svg.addEventListener('pointerdown', near); show(v.length - 1);
+  box.append(el('p', {}, el('b', { textContent: say(t.now) }), ' ', el('span', { textContent: t.now > t.before ? `▲ ${t.now - t.before} better than before` : t.now < t.before ? `Before: ${say(t.before)}` : 'The same as before' })), svg, note);
+  return box;
 }
 const meter = part => { const m = el('div', { className: 'meter' }, el('i')); m.firstChild.style.width = Math.max(0, Math.min(100, part * 100)) + '%'; return m; };
 function saveCopy() {

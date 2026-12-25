@@ -2,6 +2,7 @@
 // Stars and points come from accuracy only. Speed is shown but never asked for.
 (function (root) {
   const GOAL = 100;                       // points a day
+  const LOG = 200;                        // finished exercises kept for the charts
   // The ranks of the old imperial exams. from: points needed.
   const RANKS = [
     [0, '童生', 'tóngshēng', 'Beginner'], [200, '秀才', 'xiùcai', 'County scholar'], [800, '举人', 'jǔrén', 'Provincial scholar'],
@@ -70,12 +71,13 @@
 
   // Saved data, or a fresh start. Damaged parts are dropped.
   function clean(g) {
-    const out = { points: 0, goal: GOAL, chars: 0, done: 0, full: 0, run: 0, streak: 0, fixed: 0, own: 0, rain: 0, pick: 0, days: {}, stars: {}, seals: {} };
+    const out = { points: 0, goal: GOAL, chars: 0, done: 0, full: 0, run: 0, streak: 0, fixed: 0, own: 0, rain: 0, pick: 0, days: {}, stars: {}, seals: {}, log: [] };
     if (!isObj(g)) return out;
     for (const k of ['points', 'chars', 'done', 'full', 'run', 'streak', 'fixed', 'own', 'rain', 'pick']) out[k] = num(g[k]);
     if ([50, 100, 200].includes(g.goal)) out.goal = g.goal;
     if (isObj(g.days)) for (const k of Object.keys(g.days).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)).sort().slice(-400)) { const d = g.days[k]; if (isObj(d) && num(d.p)) out.days[k] = { p: num(d.p), ok: !!d.ok }; }
     if (isObj(g.stars)) for (const k in g.stars) { const s = g.stars[k]; if (Array.isArray(s)) out.stars[k] = [0, 1, 2].map(i => Math.min(5, num(s[i]))); }
+    if (Array.isArray(g.log)) out.log = g.log.filter(x => isObj(x) && typeof x.id === 'string' && num(x.t) && [0, 1, 2].includes(x.ex)).map(x => ({ t: num(x.t), id: x.id, ex: x.ex, a: Math.min(100, num(x.a)), c: num(x.c) })).slice(-LOG);
     if (isObj(g.seals)) for (const s of SEALS) if (num(g.seals[s.id])) out.seals[s.id] = num(g.seals[s.id]);
     return out;
   }
@@ -127,6 +129,7 @@
       if (won.better) { s[e.ex] = won.stars; g.stars[e.id] = s; give(won.better * (e.own ? Math.min(10, Math.ceil(total / 4)) : 10), won.better === 1 ? 'for 1 new star' : `for ${won.better} new stars`); }
       if (total && !slips) g.full++;
       if (e.own) g.own++;
+      if (total) g.log = [...g.log, { t: now, id: e.id, ex: e.ex, a: Math.round(100 * total / (total + slips)), c: num(e.cpm) }].slice(-LOG);      // a: accuracy, c: characters a minute
     }
     if (num(e.fixed)) { g.fixed += num(e.fixed); give(num(e.fixed) * 5, num(e.fixed) === 1 ? 'for 1 missed word cleared' : `for ${num(e.fixed)} missed words cleared`); }
     if (e.kind === 'rain') g.rain = Math.max(g.rain, right);
@@ -143,6 +146,11 @@
     for (const s of SEALS) if (!g.seals[s.id] && f[s.fact] >= s.need) { g.seals[s.id] = now; won.seals.push(s); }
     if (rank(g.points).n > old.n) won.rank = rank(g.points);
     return { state: g, won };
+  }
+  // How the newest results compare with the ones just before: the mean of each, up to five. null: too few.
+  function trend(list) {
+    const k = Math.min(5, list.length >> 1), mean = l => Math.round(l.reduce((a, b) => a + b, 0) / l.length);
+    return k ? { now: mean(list.slice(-k)), before: mean(list.slice(-2 * k, -k)), k } : null;
   }
   // The numbers the seals ask for
   function facts(g) {
@@ -162,6 +170,6 @@
     return all.sort((a, b) => b.part - a.part)[0] || null;
   }
 
-  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, add, facts, goalDays, next };
+  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, add, facts, goalDays, next, trend };
   if (typeof module !== 'undefined') module.exports = api; else root.Progress = api;
 })(this);

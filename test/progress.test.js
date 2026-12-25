@@ -160,3 +160,9 @@ test('saved data that is old, odd or damaged', () => {
     eq.ok(won.points >= 40 && Number.isSafeInteger(state.points) && state.points >= won.points && state.days['2026-03-10'].p >= 40);
   }
 });
+test('the log keeps finished pages for the charts, and the trend compares new with before', () => {
+  let g = clean({}); for (let i = 0; i < 205; i++) g = add(g, { kind: 'page', id: '7-1', ex: 0, total: 90, slips: 10, cpm: 40 + i }, 1e12 + i).state;
+  eq.equal(g.log.length, 200); eq.deepEqual(g.log.at(-1), { t: 1e12 + 204, id: '7-1', ex: 0, a: 90, c: 244 });
+  eq.equal(add(g, { kind: 'words', total: 5, slips: 0 }).state.log.length, 200); eq.deepEqual(clean({ log: [null, 3, { id: 4 }, { id: '1-1', t: 5, ex: 9 }] }).log, []);
+  const { trend } = require('../progress.js'); eq.equal(trend([80]), null); eq.deepEqual(trend([80, 90]), { now: 90, before: 80, k: 1 }); eq.deepEqual(trend([1, 60, 60, 60, 60, 60, 90, 90, 90, 90, 90]), { now: 90, before: 60, k: 5 });
+});
