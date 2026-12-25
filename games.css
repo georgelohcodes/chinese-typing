@@ -1,7 +1,6 @@
 /* Word rain and Same sound. Colours come from the variables on :root in index.html. */
 .g-box{--red:var(--seal,#c42a1c);--han:"Kaiti SC",STKaiti,KaiTi,"PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif;--read:var(--py,system-ui,sans-serif);
 position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(min(1240px,100%) - 2*max(16px,3vw));margin:16px auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:16px;line-height:1.35}
-.g-box [lang=zh-Hant]{--han:"Kaiti TC",BiauKai,DFKai-SB,"PingFang TC","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif}
 .g-box [hidden]{display:none!important}
 .g-full{position:fixed;z-index:5;margin:0;border:0;border-radius:0;touch-action:pinch-zoom;overscroll-behavior:contain}
 .g-say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

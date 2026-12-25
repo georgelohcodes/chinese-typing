@@ -3,11 +3,11 @@
 (function (root) {
   const GOAL = 100;                       // points a day
   const LOG = 200;                        // finished exercises kept for the charts
-  // The ranks of the old imperial exams. from: points needed.
+  // The ranks of the old imperial exams. from: points needed. The last one takes a daily student about a year.
   const RANKS = [
     [0, '童生', 'tóngshēng', 'Beginner'], [200, '秀才', 'xiùcai', 'County scholar'], [800, '举人', 'jǔrén', 'Provincial scholar'],
-    [2000, '贡士', 'gòngshì', 'Capital scholar'], [4000, '进士', 'jìnshì', 'Palace scholar'], [8000, '探花', 'tànhuā', 'Third in the palace exam'],
-    [14000, '榜眼', 'bǎngyǎn', 'Second in the palace exam'], [22000, '状元', 'zhuàngyuan', 'First in the palace exam']
+    [2000, '贡士', 'gòngshì', 'Capital scholar'], [5000, '进士', 'jìnshì', 'Palace scholar'], [20000, '探花', 'tànhuā', 'Third in the palace exam'],
+    [50000, '榜眼', 'bǎngyǎn', 'Second in the palace exam'], [120000, '状元', 'zhuàngyuan', 'First in the palace exam']
   ].map(([from, zh, py, en]) => ({ from, zh, py, en }));
   // Seals to collect. Each is a number the student has reached (see facts) and the number needed.
   const SEALS = [
@@ -29,34 +29,34 @@
     ['all', '通关', 'tōngguān', 'Through every level', 'Finish a passage in each HSK level, 1 to 6', 'levels', 6]
   ].map(([id, zh, py, en, how, fact, need]) => ({ id, zh, py, en, how, fact, need }));
 
-  // The present for each day the goal is reached, always in this order: Simplified, Traditional, pinyin, meaning
-  const IDIOMS = `水滴石穿|水滴石穿|shuǐ dī shí chuān|Dripping water wears through stone
-日积月累|日積月累|rì jī yuè lěi|Day by day and month by month, it adds up
-熟能生巧|熟能生巧|shú néng shēng qiǎo|Practice makes perfect
-温故知新|溫故知新|wēn gù zhī xīn|Go over the old and learn something new
-画龙点睛|畫龍點睛|huà lóng diǎn jīng|Painting the dragon's eyes: the last touch that brings it to life
-胸有成竹|胸有成竹|xiōng yǒu chéng zhú|The bamboo is ready in your mind before you paint it: you know what you will do
-愚公移山|愚公移山|yú gōng yí shān|The old man who moved the mountains: keep going and it can be done
-妙笔生花|妙筆生花|miào bǐ shēng huā|Flowers grow from a wonderful brush: beautiful writing
-一举两得|一舉兩得|yī jǔ liǎng dé|One move, two gains
-闻鸡起舞|聞雞起舞|wén jī qǐ wǔ|Up with the rooster to practise
-开卷有益|開卷有益|kāi juàn yǒu yì|Open a book and you gain something
-画蛇添足|畫蛇添足|huà shé tiān zú|Drawing a snake and adding feet: one touch too many
-塞翁失马|塞翁失馬|sài wēng shī mǎ|The old man lost his horse: bad luck can turn out well
-入木三分|入木三分|rù mù sān fēn|Ink that sinks deep into the wood: strong brush writing
-循序渐进|循序漸進|xún xù jiàn jìn|Step by step, in good order
-雪中送炭|雪中送炭|xuě zhōng sòng tàn|Sending charcoal in the snow: help when it is needed most
-青出于蓝|青出於藍|qīng chū yú lán|Blue comes from the indigo plant and is deeper: students can become better than their teacher
-对牛弹琴|對牛彈琴|duì niú tán qín|Playing music to a cow: speaking to the wrong listener
-持之以恒|持之以恆|chí zhī yǐ héng|Keep at it, steadily
-亡羊补牢|亡羊補牢|wáng yáng bǔ láo|Mending the fence after a sheep is lost: it is not too late to put it right
-马到成功|馬到成功|mǎ dào chéng gōng|Success as soon as the horse arrives
-狐假虎威|狐假虎威|hú jiǎ hǔ wēi|The fox borrows the tiger's power
-一鸣惊人|一鳴驚人|yī míng jīng rén|One call and everyone is amazed
-铁杵成针|鐵杵成針|tiě chǔ chéng zhēn|An iron rod can be ground into a needle
-名列前茅|名列前茅|míng liè qián máo|Among the first names on the list
-学无止境|學無止境|xué wú zhǐ jìng|There is no end to learning
-锲而不舍|鍥而不捨|qiè ér bù shě|Keep carving and do not let go`.split('\n').map(l => l.split('|')).map(([zh, t, py, en]) => ({ zh, t, py: py.split(' '), en }));
+  // The present for each day the goal is reached, always in this order: characters, pinyin, meaning
+  const IDIOMS = `水滴石穿|shuǐ dī shí chuān|Dripping water wears through stone
+日积月累|rì jī yuè lěi|Day by day and month by month, it adds up
+熟能生巧|shú néng shēng qiǎo|Practice makes perfect
+温故知新|wēn gù zhī xīn|Go over the old and learn something new
+画龙点睛|huà lóng diǎn jīng|Painting the dragon's eyes: the last touch that brings it to life
+胸有成竹|xiōng yǒu chéng zhú|The bamboo is ready in your mind before you paint it: you know what you will do
+愚公移山|yú gōng yí shān|The old man who moved the mountains: keep going and it can be done
+妙笔生花|miào bǐ shēng huā|Flowers grow from a wonderful brush: beautiful writing
+一举两得|yī jǔ liǎng dé|One move, two gains
+闻鸡起舞|wén jī qǐ wǔ|Up with the rooster to practise
+开卷有益|kāi juàn yǒu yì|Open a book and you gain something
+画蛇添足|huà shé tiān zú|Drawing a snake and adding feet: one touch too many
+塞翁失马|sài wēng shī mǎ|The old man lost his horse: bad luck can turn out well
+入木三分|rù mù sān fēn|Ink that sinks deep into the wood: strong brush writing
+循序渐进|xún xù jiàn jìn|Step by step, in good order
+雪中送炭|xuě zhōng sòng tàn|Sending charcoal in the snow: help when it is needed most
+青出于蓝|qīng chū yú lán|Blue comes from the indigo plant and is deeper: students can become better than their teacher
+对牛弹琴|duì niú tán qín|Playing music to a cow: speaking to the wrong listener
+持之以恒|chí zhī yǐ héng|Keep at it, steadily
+亡羊补牢|wáng yáng bǔ láo|Mending the fence after a sheep is lost: it is not too late to put it right
+马到成功|mǎ dào chéng gōng|Success as soon as the horse arrives
+狐假虎威|hú jiǎ hǔ wēi|The fox borrows the tiger's power
+一鸣惊人|yī míng jīng rén|One call and everyone is amazed
+铁杵成针|tiě chǔ chéng zhēn|An iron rod can be ground into a needle
+名列前茅|míng liè qián máo|Among the first names on the list
+学无止境|xué wú zhǐ jìng|There is no end to learning
+锲而不舍|qiè ér bù shě|Keep carving and do not let go`.split('\n').map(l => l.split('|')).map(([zh, py, en]) => ({ zh, py: py.split(' '), en }));
   const goalDays = days => Object.values(days).filter(d => d.ok).length;
 
   const num = x => Number.isFinite(x) && x > 0 ? Math.floor(x) : 0;
@@ -112,6 +112,24 @@
     let i = 0; while (i + 1 < RANKS.length && points >= RANKS[i + 1].from) i++;
     const next = RANKS[i + 1] || null;
     return { ...RANKS[i], n: i, next, left: next ? next.from - points : 0, part: next ? (points - RANKS[i].from) / (next.from - RANKS[i].from) : 1 };
+  }
+
+  // Is a text practised enough to go on? copy: this student only copies or reads aloud, so only the first exercise counts.
+  // Five stars or three tries; with all three exercises 12 of 15 stars or five tries. The tries are there so that nobody gets stuck.
+  function firm(g, id, copy) {
+    const s = g.stars[id] || [0, 0, 0], tries = g.log.filter(x => x.id === id && (!copy || x.ex === 0)).length;
+    return copy ? s[0] === 5 || s[0] > 0 && tries > 2 : s.every(Boolean) && (s[0] + s[1] + s[2] > 11 || tries > 4);
+  }
+  // The text after this one: a new one of the level, then its weak ones again (fewest stars, then longest ago), only then the next level.
+  // null: nothing left from this level on
+  function nextText(list, g, { id = '', level, copy = false }) {
+    const at = list.findIndex(p => p.id === id), sum = p => (g.stars[p.id] || [0]).slice(0, copy ? 1 : 3).reduce((a, b) => a + b, 0), last = p => g.log.reduce((t, x) => x.id === p.id ? x.t : t, 0);
+    for (const l of [...new Set(list.map(p => p.level))].filter(l => l >= level).sort((a, b) => a - b)) {
+      const here = list.filter(p => p.level === l && p.id !== id), fresh = here.filter(p => !(g.stars[p.id] || [0])[0]);
+      const p = fresh.find(p => list.indexOf(p) > at) || fresh[0] || here.filter(p => !firm(g, p.id, copy)).sort((a, b) => sum(a) - sum(b) || last(a) - last(b))[0];
+      if (p) return p;
+    }
+    return null;
   }
 
   // One finished exercise or game.
@@ -189,6 +207,6 @@
     return all.sort((a, b) => b.part - a.part)[0] || null;
   }
 
-  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, add, facts, goalDays, next, trend, learn, due, cleanWords };
+  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, firm, nextText, add, facts, goalDays, next, trend, learn, due, cleanWords };
   if (typeof module !== 'undefined') module.exports = api; else root.Progress = api;
 })(this);

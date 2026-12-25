@@ -31,14 +31,14 @@ window.Sound = (() => {
     } catch {}
   }
   // Only voices that live on the device: others would send the text to a server.
-  function voice(trad) {
+  function voice() {
     try {
       const all = speechSynthesis.getVoices().filter(v => v.localService && /^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang));
-      return all.find(v => trad == /TW/i.test(v.lang)) || all[0] || null;
+      return all.find(v => !/TW/i.test(v.lang)) || all[0] || null;
     } catch { return null; }
   }
-  function say(text, trad, then) {
-    const v = voice(trad); if (!v) return false;
+  function say(text, then) {
+    const v = voice(); if (!v) return false;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = .85;
     if (then) { let once = () => { once = () => {}; then(); }; let late = setTimeout(() => once(), 1200); u.onend = u.onerror = () => { clearTimeout(late); once(); }; u.onstart = () => { clearTimeout(late); late = setTimeout(() => once(), 1000 + 600 * [...text].length); }; }      // some browsers never begin, or never say that they are done
