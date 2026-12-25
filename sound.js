@@ -37,10 +37,12 @@ window.Sound = (() => {
       return all.find(v => trad == /TW/i.test(v.lang)) || all[0] || null;
     } catch { return null; }
   }
-  function say(text, trad) {
+  function say(text, trad, then) {
     const v = voice(trad); if (!v) return false;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = .85; speechSynthesis.speak(u);
+    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = .85;
+    if (then) { let once = () => { once = () => {}; then(); }; u.onend = u.onerror = () => once(); setTimeout(() => once(), 6000); }      // some browsers never say that they are done
+    speechSynthesis.speak(u);
     return true;
   }
   try { speechSynthesis.getVoices(); } catch {}      // some browsers load the list only when asked

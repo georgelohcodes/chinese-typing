@@ -1,4 +1,4 @@
-const VERSION = '5f3f2efc62e2';
+const VERSION = 'f7e80e6d6a90';
 const READER = '69eeeda2caa1';
 // bundle.js puts a hash of all files in line 1 and a hash of the ocr folder in line 2. With 'dev' a saved copy is only used when the network fails.
 // The page and its small files: network first, then the saved copy. Each release is saved whole, so old and new files never mix.
