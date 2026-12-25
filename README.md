@@ -6,6 +6,8 @@ Making a video about it? Start with [video/BRIEF.md](video/BRIEF.md).
 
 The way through: home (one big button), then "Type, Speak or Both", then a screen with only the text. `node test/stages.js --shots=<folder>` shows the home screen of ten made-up students, from the first visit to four months in.
 
+If the microphone fails on a real phone: open the site with `#mic` at the end of the address. A black strip shows what the microphone did and when, never what was said. Press Copy and send it.
+
 ## Try it
 
 Run `npm install && npm run bundle`, then double-click `dist/chinese-typing.html`. The whole site is in that one file. It is meant for a computer.

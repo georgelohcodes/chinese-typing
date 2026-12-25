@@ -450,7 +450,7 @@ function keepRun() {
 
 // ---------- reading aloud
 // read: characters that were heard. In "speak" they count as done at once, in "both" they are typed afterwards.
-let read = new Set, tries = {}, tell = '', micOn = false, waiting = 0, part = '', anchor = 0;
+let read = new Set, tries = {}, tell = '', micOn = false, waiting = 0, slow = 0, part = '', anchor = 0;
 const END = /[。！？\n]/;
 const sentence = i => { let a = i, b = i; while (a > 0 && !END.test(text.chars[a - 1])) a--; while (b < text.chars.length - 1 && !END.test(text.chars[b])) b++; return [a, b]; };
 // Both: the first character of this sentence that was not read yet
@@ -465,8 +465,15 @@ function readAgain() {
 }
 function micOff() { if (window.Speech) Speech.stop(); }
 const hush = () => { micOff(); if ($('mic')) micView(); };
+// Reading aloud needs no touch, so a phone would turn its screen off, and the microphone with it
+let lamp = null, lampOn = false;
+async function awake(v) {
+  if (lampOn == v) return; lampOn = v;
+  if (!v) { const l = lamp; lamp = null; if (l) try { await l.release(); } catch {} return; }
+  try { const l = await navigator.wakeLock.request('screen'); if (!lampOn || lamp) return l.release(); lamp = l; l.addEventListener('release', () => { if (lamp == l) { lamp = null; lampOn = false; } }); } catch { lampOn = false; }
+}
 function micView() {
-  const on = !!window.Speech && Speech.on, live = on && Speech.live; Sound.quiet(on);
+  const on = !!window.Speech && Speech.on, live = on && Speech.live; Sound.quiet(on); awake(on && !document.hidden);
   press($('mic'), live); $('mic').classList.toggle('wait', on && !live); $('mic').lastChild.textContent = live ? 'Listening' : on ? 'Getting ready' : 'Speak'; $('mic').setAttribute('aria-label', on ? 'Stop listening' : 'Speak');
 }
 // Every practice starts with one question: type, speak or both. Then there is only the text.
@@ -485,13 +492,22 @@ function setMode(m, late = false) {
   st.mode = m; micOn = m != 'type' && !late; save();      // late: the tap is over, and a browser starts the microphone only in a tap
   chosen(); if (m != 'speak') focusBox();
 }
+// Add #mic to the address: a list of what the microphone did, for finding a fault on a real phone. No words in it
+function micLog() {
+  if ($('miclog')) return;
+  const out = el('pre'), box = el('div', { id: 'miclog' }, out, el('button', { textContent: 'Copy', onclick: e => { navigator.clipboard.writeText(navigator.userAgent + '\n' + lines(999)).then(() => e.target.textContent = 'Copied', () => {}); } })); document.body.append(box);
+  const lines = n => Speech.log.slice(-n).map(([t, x]) => new Date(t).toTimeString().slice(0, 8) + '.' + String(t % 1000).padStart(3, '0') + ' ' + x).join('\n');
+  setInterval(() => { const t = lines(6) || 'The microphone was not on yet.'; if (out.textContent != t) out.textContent = t; }, 300);
+}
 function listen() { if (!typer.done && !document.hidden) Speech.start({ text: heard, state: micState }); micView(); }
-const WHY = { 'not-allowed': 'The microphone is blocked. Allow it for this site in your browser, then press “Speak”.', 'service-not-allowed': 'This browser does not allow speech here. On an iPhone, turn Siri on and open the site in Safari.', network: 'Speech needs the internet. Check your connection, then press “Speak”.',
-  'audio-capture': 'No microphone was found.', 'language-not-supported': 'This browser cannot hear Chinese. Try Chrome or Safari.', silent: 'I stopped listening. Press “Speak” to go on.' };
+const WHY = { 'not-allowed': 'The microphone is blocked. Allow it for this site in your browser, then press “Speak”.', 'service-not-allowed': 'This browser does not allow speech here. On an iPhone, turn Siri on and open the site in Safari, not inside another app.', network: 'Speech needs the internet. Check your connection, then press “Speak”. Some browsers and networks block it: then try Safari or Edge, or type.', deaf: 'I hear a voice, but this browser gives me no words. Reload the page, or try another browser.',
+  'audio-capture': 'No microphone was found.', 'language-not-supported': 'This browser cannot hear Chinese. Try Chrome or Safari.', lost: 'The phone or browser took the microphone away. Press “Speak” to go on.', silent: 'I stopped listening. Press “Speak” to go on.' };
 function micState(state, why) {
   clearTimeout(waiting);
   if (state == 'wait') { tell = ms || since ? tell : 'Allow the microphone. Google or Apple turns your voice into text.'; waiting = setTimeout(() => { if (Speech.on && !Speech.live) { tell = 'The microphone is not on yet. Allow it, or press the button again.'; paint(); } }, 6000); paint(); }
-  if (state == 'on') { if (!ms && !since || /microphone/.test(tell)) tell = 'Read aloud from the yellow square.'; paint(); }
+  if (state == 'again') { clearTimeout(slow); slow = setTimeout(() => { if (Speech.on && !Speech.live) { tell = 'One moment. The microphone stopped, I start it again.'; paint(); } }, 900); }
+  else clearTimeout(slow);
+  if (state == 'on') { if (!ms && !since || /microphone/i.test(tell)) tell = 'Read aloud from the yellow square.'; paint(); }
   if (state == 'off') { micOn = false; pause(); tell = WHY[why] || 'Speech stopped. Press “Speak” to try again.'; paint(); }
   micView();
 }
@@ -519,6 +535,11 @@ function heard(guesses, final, id) {
   }
   if (!best) return;
   go(); hidePop();
+  // The microphone was away for a moment and the student read on: far ahead there is a clear match. That is no mistake
+  if (final && mode() == 'speak') for (const g of guesses) {
+    const t = Speech.tokens(g, sounds), ahead = order.filter(i => i >= place()), hits = t.length > 3 ? Speech.match(t, ahead.map(i => ({ c: window.Lesson ? Lesson.simple(text.chars[i]) : text.chars[i], s: Engine.spellings(text.pinyin[i], text.alt && text.alt[i]), done: true }))) : [];
+    if (hits.length > 3 && hits.length >= t.length * .75 && hits.length >= 2 * best.length && hits[0] > 8 && hits[hits.length - 1] - hits[0] < t.length + 4) { tell = 'I lost you for a moment. Read on from the yellow square.'; return paint(); }
+  }
   const at = place(), fresh = best.filter(i => i >= at), hit = new Set(best);
   if (!final) { for (const i of order) if (i >= at && !read.has(i)) { if (!hit.has(i)) break; read.add(i); } }
   else if (fresh.length || !best.length) {
@@ -1093,6 +1114,7 @@ async function tryCode(c) {
 }
 async function leaveClass(g) { if (!confirm(`Leave “${g.name}”? Your teachers no longer see your practice.`)) return; try { await Account.rpc('leave_class', { class: g.id }); await Account.groups(); } catch { alert(LINE.server); } openMe(); }
 async function openClass() {
+  if (location.hash == '#mic' && window.Speech) return micLog();
   if (location.hash == '#privacy') { try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {} return openPrivacy(); }
   if (location.hash == '#owner' && window.Account && !young()) { try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {} return signedIn(() => openOwner().catch(() => alert(LINE.server))); }
   if (location.hash == '#teach' && window.Account && !young()) { try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {} st.met = true; save(); return signedIn(() => openTeach().catch(() => alert(LINE.server))); }
