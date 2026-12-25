@@ -1,6 +1,6 @@
 // Plays both games in Chromium: phones with touch, a computer, a Chinese keyboard, letters, an iPhone's visible height.
 // Usage: node test/games.js [screenshot dir]. SITE=dir tests another copy of the site, ONLY=text runs some tests.
-const { chromium } = require('playwright'), eq = require('node:assert/strict'), path = require('path');
+const { chromium } = require('./nav'), eq = require('node:assert/strict'), path = require('path');
 const site = process.env.SITE || path.join(__dirname, '..'), shots = process.argv[2];
 const PHONE = { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 const SMALL = { ...PHONE, viewport: { width: 320, height: 568 } }, PC = { viewport: { width: 1280, height: 800 } };

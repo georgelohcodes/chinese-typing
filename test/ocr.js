@@ -1,6 +1,6 @@
 // Reads real photos in Chromium, over http and over file://, and tries pictures that are no use. Usage: node test/ocr.js
 // Photos and the text on them: test/photos/ (truth.json). Limits below; the numbers are printed.
-const {chromium} = require('playwright'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const {chromium} = require('./nav'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const root = path.join(__dirname, '..'), photos = path.join(__dirname, 'photos');
 const LIMIT = {real: 3, made: 1};   // percent of Chinese characters wrong
 let bad = 0; const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) bad++; };

@@ -7,27 +7,48 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon.png" sizes="48x48"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="games.css"></head><body>
 <header><div class="in">
-<div class="top"><h1>Chinese typing<span> practice</span></h1><div><button id="status" title="Progress"></button>
+<div class="top"><h1>Chinese typing</h1><nav class="seg" id="areas" aria-label="What to do"></nav><div><button id="status" title="Progress"></button>
 <button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div></div>
-<div class="navs"><nav class="seg" id="areas" aria-label="What to do"></nav><div class="seg" id="levels" role="group" aria-label="HSK level"></div></div>
-<div id="list" role="group" aria-label="Passage"></div>
 </div></header>
 <main>
 <div id="wait" class="in sec" role="status" aria-label="Loading" hidden></div>
-<div id="work">
+<section id="welcome" class="in" hidden>
+<div><h2 id="welcomeh">Pick the hardest line you can read</h2><p class="soft">You start there. You can change it later.</p>
+<div id="lines" class="picks" role="group" aria-labelledby="welcomeh"></div><button id="look">Look around first</button></div>
+</section>
+<section id="home" class="in sec">
+<h2 id="homeh" hidden>My pages</h2>
+<div id="hi" hidden></div>
+<button id="go"></button>
+<button id="warm" hidden></button>
+<p id="keep" hidden></p>
+<div class="seg" id="levels" role="group" aria-label="HSK level"></div>
+<div id="list" role="group" aria-label="Passage"></div>
+</section>
+<section id="choose" class="in" hidden>
+<button id="unchoose" class="back">Back</button>
+<div><p id="what"></p><h2 id="chooseh" tabindex="-1">How do you want to practise?</h2>
+<div id="mode" class="picks" role="group" aria-labelledby="chooseh">
+<button data-mode="type"><b>Type</b><span>Type what you read</span></button>
+<button data-mode="speak"><b>Speak</b><span>Read it aloud</span></button>
+<button data-mode="both"><b>Both</b><span>Read a sentence aloud, then type it</span></button>
+</div></div>
+</section>
+<div id="work" hidden>
 <div class="in">
 <div class="tools">
-<div class="seg" id="exercises" role="group" aria-label="Exercise"></div>
-<div class="seg" id="mode" role="group" aria-label="Type or speak" hidden><button data-mode="type">Type</button><button data-mode="speak">Speak</button><button data-mode="both">Both</button></div>
-<button id="pinyin">Show pinyin</button>
+<button id="back" class="back">Back</button>
+<p id="name"></p>
 <button id="options" aria-expanded="false" aria-controls="opts">Options</button>
 <div id="opts">
-<div class="seg" id="script" role="group" aria-label="Script"><button id="simp" lang="zh" aria-label="Simplified" title="Simplified">简体</button><button id="trad" lang="zh-Hant" aria-label="Traditional" title="Traditional">繁體</button></div>
-<div class="seg" role="group" aria-label="How to type"><button id="hanzi">Chinese keyboard</button><button id="letters">Pinyin letters</button></div>
-<div class="seg sizes" role="group" aria-label="Text size"><button data-size="0" aria-label="Normal text">A</button><button data-size="1" aria-label="Large text">A</button><button data-size="2" aria-label="Very large text">A</button></div>
-<button id="aloud" hidden>Read words aloud</button>
+<div class="opt"><span>Exercise</span><div class="seg" id="exercises" role="group" aria-label="Exercise"></div></div>
+<div class="opt"><span>Help</span><div class="row"><button id="pinyin">Show pinyin</button><button id="aloud" hidden>Read words aloud</button></div></div>
+<div class="opt"><span>Text size</span><div class="seg sizes" role="group" aria-label="Text size"><button data-size="0" aria-label="Normal text">A</button><button data-size="1" aria-label="Large text">A</button><button data-size="2" aria-label="Very large text">A</button></div></div>
+<div class="opt"><span>Characters</span><div class="seg" id="script" role="group" aria-label="Characters"><button id="simp" lang="zh" aria-label="Simplified" title="Simplified">简体</button><button id="trad" lang="zh-Hant" aria-label="Traditional" title="Traditional">繁體</button></div></div>
+<div class="opt"><span>Keyboard</span><div class="seg" role="group" aria-label="Keyboard"><button id="hanzi">Chinese keyboard</button><button id="letters">Pinyin letters</button></div></div>
+<p id="need" hidden>“Fill the gaps” and “From pinyin” need the Chinese keyboard.<button id="how">How to add it</button></p>
+<div class="opt"><span>This text</span><div class="row"><button id="again">Restart</button><span id="own"></span></div></div>
 </div>
-<span id="need" hidden>“Fill the gaps” and “From pinyin” need the Chinese keyboard.<button id="how">How to add it</button></span>
 </div>
 <p id="hard"></p>
 <div id="page"><div id="sheet" lang="zh"></div><div id="stamp" role="img" hidden></div></div>
@@ -35,7 +56,7 @@
 <div id="pop" role="status" hidden></div>
 <div id="bar"><div class="in">
 <div class="row"><button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span>Speak</span></button><input id="box" type="text" aria-label="Type here" aria-describedby="msg" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-<button id="hint">Hint</button><button id="again">Restart</button>
+<button id="hint">Hint</button>
 <div class="nums"><span><b id="row">0</b> in a row</span><span>Time <b id="time">0:00</b></span><span>Mistakes <b id="miss">0</b></span></div></div>
 <p id="msg" role="status"></p></div></div>
 <section id="end" class="over" hidden><div class="in"><h2 id="endh" tabindex="-1"></h2>

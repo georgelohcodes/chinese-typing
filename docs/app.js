@@ -12,7 +12,7 @@ try {
 } catch {}
 const $ = id => document.getElementById(id);
 // Rows that scroll sideways fade out at the side where there is more
-for (const id of ['list', 'areas']) {
+for (const id of ['areas']) {
   const e = $(id), look = () => { e.classList.toggle('before', e.scrollLeft > 2); e.classList.toggle('after', e.scrollLeft < e.scrollWidth - e.clientWidth - 2); };
   e.addEventListener('scroll', look, { passive: true }); new ResizeObserver(look).observe(e); new MutationObserver(look).observe(e, { childList: true });
 }
@@ -61,6 +61,7 @@ function tidy(o) {
     trad: !!o.trad, letters: !!o.letters, pinyin: !!o.pinyin, aloud: !!o.aloud, sound: o.sound !== false,
     mode: ['speak', 'both'].includes(o.mode) ? o.mode : 'type', words: Progress.cleanWords(o.words),
     best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), run: isObj(o.run) ? o.run : null, game: Progress.clean(o.game),
+    met: !!o.met,                                   // has answered the first question
     from: [...LEVELS, 'mine', 'book'].includes(o.from) ? o.from : 0, top: wholeNumbers(o.top)
   };
 }
@@ -120,35 +121,38 @@ const seal = (zh, more = '') => el('span', { className: `seal n${[...zh].length}
 const zh = textContent => ({ textContent, lang: st.trad || window.Lesson && isTrad(textContent) ? 'zh-Hant' : 'zh-Hans' });
 const starsOf = id => st.game.stars[id] || [0, 0, 0];
 const sum = list => list.reduce((a, b) => a + b, 0);
+const P0 = id => /^my/.test(id);                 // an own page
 function card(id, title, sub, on, act) {
-  const n = id ? sum(starsOf(id)) : 0, b = press(el('button', { onclick: act }, el('b', id ? { ...zh(title), title: sub } : { textContent: title }), id ? sr(`, ${sub}, `) : ' ', !id ? el('span', {}, sub) : n ? el('span', {}, el('i', { className: 'star on' }), n + ' of 15') : '', id && n ? sr(' stars') : ''), on);
+  const n = id ? sum(starsOf(id)) : 0, b = press(el('button', { onclick: act }, el('b', id ? { ...zh(title), title: sub } : { textContent: title }), id ? P0(id) ? sr(`, ${sub}, `) : el('span', { className: 'en', textContent: ' ' + sub + ' ' }) : ' ', !id ? el('span', {}, sub) : n ? el('span', {}, el('i', { className: 'star on' }), n + ' of 15') : '', id && n ? sr(' stars') : ''), on);
   if (id) b.dataset.id = id;
   return b;
 }
 // Words for today: missed ones first, then those whose day has come
+const SET = 12;                                  // words in one review
 const toReview = () => [...new Set([...Object.keys(st.book), ...Progress.due(st.words)])];
 function menus() {
   const missed = toReview().length, G = st.game, today = Progress.day(Date.now()), got = G.days[today] ? G.days[today].p : 0, days = Progress.streak(G.days, today);
   $('status').replaceChildren(seal(Progress.rank(G.points).zh), el('span', {}, el('b', { textContent: G.points.toLocaleString('en') }), G.points == 1 ? ' point' : ' points'),
     ...(days ? [el('span', {}, el('b', { textContent: days }), days == 1 ? ' day' : ' days')] : []), el('span', { className: 'today', textContent: got >= G.goal ? 'Goal reached today' : `${got} of ${G.goal} today` }));
   $('status').style.setProperty('--p', Math.min(100, 100 * got / G.goal) + '%');
+  $('status').hidden = !G.done;                   // nothing to show yet
   press($('sound'), st.sound);
-  const areas = [['learn', 'Passages'], ['mine', mineName()], ['book', 'Review' + (missed ? ' ' + missed : '')], ...(window.Games ? [['games', 'Games']] : []), ['me', 'Progress']];
+  const areas = [['learn', 'Learn'], ['mine', mineName()], ['book', 'Review' + (missed ? ' ' + (missed > SET ? SET + '+' : missed) : '')], ...(window.Games ? [['games', 'Games']] : []), ['me', 'Progress']];
   fill($('areas'), ...areas.map(([a, name]) => { const b = press(el('button', { textContent: name, onclick: () => openArea(a) }), a == area); b.dataset.area = a; return b; }));
-  $('levels').hidden = area != 'learn';
+  $('levels').hidden = $('go').hidden = area == 'mine'; $('homeh').hidden = area != 'mine'; if (area == 'mine') $('hi').hidden = $('warm').hidden = $('keep').hidden = true;
   fill($('levels'), el('span', { textContent: 'HSK' }), ...LEVELS.map(l => {
-    const b = press(el('button', { textContent: levelName(l), onclick: () => { load(todo(l)); focusBox(); } }), l == level), list = PASSAGES.filter(p => p.level == l), n = sum(list.map(p => sum(starsOf(p.id)))), all = list.length * 15;
+    const b = press(el('button', { textContent: levelName(l), onclick: () => { level = l; menus(); } }), l == level), list = PASSAGES.filter(p => p.level == l), n = sum(list.map(p => sum(starsOf(p.id)))), all = list.length * 15;
     b.dataset.area = l; b.setAttribute('aria-label', `HSK ${levelName(l)}, ${n} of ${all} stars`); b.style.setProperty('--p', 100 * n / (all || 1) + '%'); return b;
   }));
-  const open = !$('work').hidden && kind == 'page' && P ? P.id : '';
+  const open = kind == 'page' && P ? P.id : '';
   let items = [];
   if (area == 'mine') {
     items = [card('', 'Add a page', 'photo or text', !$('add').hidden, () => addPage())];
-    for (const p of pages) for (let i = 1; i <= p.n; i++) { const id = p.id + '-' + i; items.push(card(id, p.title + (p.n > 1 ? ' ' + i : ''), 'my page', id == open, () => { load(id); focusBox(); })); }
-  } else if (area == 'learn') items = PASSAGES.filter(p => p.level == level).map(p => card(p.id, st.trad ? p.titleT : p.title, p.titleEn, p.id == open, () => { load(p.id); focusBox(); }));
+    for (const p of pages) for (let i = 1; i <= p.n; i++) { const id = p.id + '-' + i; items.push(card(id, p.title + (p.n > 1 ? ' ' + i : ''), 'my page', id == open, () => practise(id))); }
+  } else if (area == 'learn') items = PASSAGES.filter(p => p.level == level).map(p => card(p.id, st.trad ? p.titleT : p.title, p.titleEn, p.id == open, () => practise(p.id)));
   fill($('list'), ...items); $('list').hidden = !items.length;
-  const on = $('list').querySelector('[aria-pressed=true]');
-  if (on) $('list').scrollLeft = on.offsetLeft - ($('list').clientWidth - on.offsetWidth) / 2;
+  if (P && area == 'learn') today1();
+  for (const b of $('mode').children) press(b, b.dataset.mode == st.mode);
   if ($('work').hidden || kind == 'page' && !P) return;      // still loading
 
   const page = kind == 'page', trad = st.trad && (kind == 'book' || !P.own), ex = exercise(), mine = page ? starsOf(P.id) : [];
@@ -157,24 +161,82 @@ function menus() {
   $('script').hidden = !page || !!P.own; $('aloud').hidden = !Sound.voice(st.trad);
   $('exercises').hidden = !page;
   fill($('exercises'), ...ORDER.map((k, i) => { const b = press(el('button', { disabled: st.letters && k != 'copy', onclick: () => setExercise(k) }, k == 'copy' && mode() == 'speak' ? 'Read it' : EX[k], mine[i] ? starRow(mine[i]) : ''), k == ex); b.dataset.ex = k; return b; }));
-  $('need').hidden = !st.letters || !page; $('mode').hidden = !window.Speech || !Speech.can;
-  for (const b of $('mode').children) press(b, b.dataset.mode == mode());
+  $('need').hidden = !st.letters || !page;
   $('work').dataset.mode = mode();
   document.documentElement.dataset.size = st.size;
   $('sheet').className = (trad ? 'trad ' : '') + (st.pinyin ? 'py' : '');
   $('sheet').lang = trad ? 'zh-Hant' : 'zh-Hans';
 }
-function view(name) { stopGame(); if (name != 'work') hush(); if (name != 'work' && typer) { keepRun(); pause(); } for (const v of ['wait', 'work', 'add', 'empty', 'play', 'me']) $(v).hidden = v != name; }
+// ---------- the top of the home screen: one line about the student's days, one big button, at most one small one
+const daysAway = (days, today) => { const last = Object.keys(days).sort().pop(); return last ? Math.round((new Date(today + 'T12:00') - new Date(last + 'T12:00')) / 864e5) : 0; };
+function today1() {
+  const G = st.game, today = Progress.day(Date.now()), days = Progress.streak(G.days, today), did = G.days[today], got = did ? did.p : 0, due = Math.min(SET, toReview().length), words = plural(due, 'word');
+  const back = !did && daysAway(G.days, today) > 3, warm = back && due > 2, next = nextUp(), review = () => openArea('book');
+  $('hi').hidden = !G.done;
+  if (G.done) {
+    const say = back ? `Welcome back, ${inScript(Progress.rank(G.points).zh)}! Your points and stars are all still here.` : did ? got < G.goal ? `${plural(G.goal - got, 'point')} to today’s goal.` : days > 1 ? `Goal reached. ${plural(days, 'day')} in a row.` : 'Day 1 is done. Come back tomorrow for day 2.'
+      : days ? `One exercise makes it ${plural(days + 1, 'day')} in a row.` : 'One exercise today starts a new row of days.';
+    let key = today; const week = []; for (let i = 0; i < 7; i++, key = Progress.before(key)) week.unshift(el('i', { className: (G.days[key] ? 'on' : '') + (i ? '' : ' today') }));
+    const w = el('span', { className: 'week' }, ...week); w.setAttribute('role', 'img'); w.setAttribute('aria-label', `Practised on ${week.filter(x => x.classList.contains('on')).length} of the last 7 days`);
+    $('hi').replaceChildren(el('p', { textContent: say }), w);
+  }
+  const hero = (title, sub, act, text) => { fill($('go'), el('span', {}, el('b', title), el('small', { textContent: sub })), el('span', { className: 'cta', textContent: text })); $('go').onclick = act; };
+  if (warm) hero({ textContent: 'Warm up' }, words + ' you have met before', review, 'Start');
+  else if (next) {
+    const ex = exFor(next), on = st.run && st.run.id == next.id;
+    hero(zh(st.trad ? next.titleT : next.title), next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : ''), () => { if (!on) st.ex = ex; practise(next.id); }, on ? 'Continue' : 'Start');
+  } else hero({ textContent: 'You have every star' }, 'Now a page from your own book', addPage, 'Add a page');
+  $('warm').hidden = warm || due < 5; $('warm').textContent = 'Review ' + words; $('warm').onclick = review;
+  // An iPhone: Safari can delete what a site has saved after a week without a visit, an app on the home screen has its own count
+  const add = G.done && Object.keys(G.days).length < 4 && window.Offline && Offline.canInstall && Offline.canInstall();
+  $('keep').hidden = !add;
+  if (add == 'steps') $('keep').textContent = 'Keep your progress: tap Share, then Add to Home Screen. Safari can delete it after 7 days without a visit.';
+  else if (add) $('keep').replaceChildren(el('button', { textContent: 'Install as an app', onclick: async () => { await Offline.install(); menus(); } }));
+}
+// The exercise to do next with a passage: the first without a star, else the one with the fewest
+const exFor = p => { const n = starsOf(p.id); if (st.run && st.run.id == p.id && ORDER.includes(st.run.ex)) return st.run.ex; return onlyCopy() ? 'copy' : ORDER[n.indexOf(Math.min(...n))]; };
+const full = p => onlyCopy() ? starsOf(p.id)[0] > 4 : sum(starsOf(p.id)) > 14;
+// The passage behind the big button: the one the student is in, else the next one of this level without a star, else one that can still get stars
+function nextUp() {
+  if (P && !P.own && P.level == level && (st.run && st.run.id == P.id || !full(P) && starsOf(P.id).includes(0) && !onlyCopy() || !starsOf(P.id)[0])) return P;
+  const list = PASSAGES.filter(p => p.level == level);
+  return list.find(p => !starsOf(p.id)[0]) || list.filter(p => !full(p)).sort((a, b) => sum(starsOf(a.id)) - sum(starsOf(b.id)))[0] || PASSAGES.find(p => p.level > level && !full(p)) || PASSAGES.find(p => !full(p));
+}
+// The very first visit: one question that finds the level. No account, no form.
+const FIRSTS = [['1', '我是学生，我在学中文。'], ['3', '以前我不会做饭，每天都在外面吃。'], ['5', '很多人害怕失败，因此宁可不开始，也不愿意冒险。'], ['7', '每当截止日期逼近，我就会不由自主地收拾起书桌来。']];
+function welcome() {
+  const pick = (l, isNew) => () => { st.met = true; st.pinyin = st.letters = isNew; st.id = l + '-1'; st.ex = 'copy'; level = +l; save(); practise(st.id); };
+  $('lines').replaceChildren(el('button', { onclick: pick('1', true) }, el('b', { textContent: 'I am new to Chinese' }), el('span', { textContent: 'You see the pinyin and type it. Any keyboard works.' })),
+    ...FIRSTS.map(([l, line]) => el('button', { onclick: pick(l, false) }, el('b', { textContent: line, lang: 'zh-Hans' }), el('span', { textContent: 'HSK ' + levelName(+l) }))));
+  $('look').onclick = () => { st.met = true; save(); goHome('learn'); };
+  view('welcome');
+}
+let up = false;                                  // the first screen is there
+// Two places: the home screen to choose, and the practice screen with nothing but the text. The browser's Back leads home too.
+const setPlace = at => { try { at ? sessionStorage.setItem('at', at) : sessionStorage.removeItem('at'); } catch {} };
+const placed = () => { try { return sessionStorage.getItem('at') == 'work'; } catch { return false; } };
+function goHome(a = P && P.own && area != 'book' ? 'mine' : 'learn') {
+  if (a == 'mine' && !pages.length) return addPage();
+  area = a; if (a == 'learn' && P && !P.own) level = P.level;
+  view('home'); menus(); scrollTo(0, 0);
+}
+function leaveWork() { if (history.state && history.state.work) history.back(); else goHome(); }
+function shutOptions() { $('opts').classList.remove('open'); $('options').setAttribute('aria-expanded', false); }
+function view(name) {
+  const work = name == 'work', alone = work || name == 'choose' || name == 'welcome'; document.body.classList.toggle('focus', alone); setPlace(work ? 'work' : '');
+  if (alone && $(name).hidden) { shutOptions(); scrollTo(0, 0); if (up && name != 'welcome' && !(history.state && history.state.work)) try { history.pushState({ work: 1 }, ''); } catch {} }
+  stopGame(); if (name != 'work') hush(); if (name != 'work' && typer) { keepRun(); pause(); } for (const v of ['wait', 'welcome', 'home', 'choose', 'work', 'add', 'empty', 'play', 'me']) $(v).hidden = v != name;
+}
 // The first passage of a level that still needs a star
 const todo = l => { const list = PASSAGES.filter(p => p.level == l); return (list.find(p => !starsOf(p.id)[0]) || list[0]).id; };
 function openArea(a) {
   if (!P && document.readyState != 'complete') return ready(() => openArea(a));      // after the start
   if ((a == 'mine' || a == 'games') && !window.Lesson) return withWords(() => openArea(a));
-  if (a == 'mine') { const p = pages.find(p => partsOf(p).length); area = a; !p || unfinished() ? addPage() : load(P && P.own && find(P.id) ? P.id : p.id + '-1'); }
-  else if (a == 'book') openBook();
+  if (a == 'mine') { pages.forEach(partsOf); unfinished() ? addPage() : goHome('mine'); }
+  else if (a == 'book') toReview().length ? choose('Review', openBook) : openBook();
   else if (a == 'games') openGames();
   else if (a == 'me') openMe();
-  else load(P && !P.own ? P.id : todo(level));
+  else goHome('learn');
   if (!$('work').hidden) focusBox();
 }
 
@@ -228,16 +290,17 @@ function start({ run = null, against = 0, anew = against > 0 } = {}) {
   if (back && run) $('msg').textContent = 'You stopped here. Go on, or restart.';
 }
 function about() {
-  const a = $('hard');
+  const a = $('hard'), name = $('name'); $('own').replaceChildren(); name.textContent = kind == 'drill' ? 'Missed words' : 'Review';
   if (kind == 'drill') return a.replaceChildren('The words you missed, three times each.');
   if (kind == 'book') return a.replaceChildren('Words you missed, and words that are due today. Each one comes back later and later, just before you forget it.');
   const chars = [...(st.trad ? P.t : P.s)], hard = P.hard.slice(0, 8).flatMap((k, n) => {
     const ix = P.w.flatMap((w, i) => w == k ? [i] : []), z = ix.map(i => chars[i]).join(''), en = meaning(z);
-    return [n ? ', ' : ' New words: ', el('b', zh(z)), ' ' + ix.map(i => P.p[i]).join('') + (en ? ' (' + en.split(/[;,(]/)[0].trim() + ')' : '')];
+    return [n ? ', ' : 'New words: ', el('b', zh(z)), ' ' + ix.map(i => P.p[i]).join('') + (en ? ' (' + en.split(/[;,(]/)[0].trim() + ')' : '')];
   });
   const h = el('strong', zh(st.trad ? P.titleT : P.title)); h.setAttribute('role', 'heading'); h.setAttribute('aria-level', 2);
-  a.replaceChildren(h, ' ' + (P.own ? `About HSK ${levelName(P.level)}.` : P.titleEn + '.'), ...(hard.length ? [...hard, '.'] : []));
-  if (P.own) a.append(el('span', { className: 'own' }, el('button', { id: 'edit', textContent: 'Edit', onclick: () => editPage(P.page) }), el('button', { id: 'link', hidden: location.protocol == 'file:', textContent: SEND + ' link', onclick: e => sendLink(P.page, e.target) }), el('button', { id: 'del', textContent: 'Delete', onclick: () => deletePage(P.page) })));
+  name.replaceChildren(h, el('span', { textContent: ' ' + (P.own ? `About HSK ${levelName(P.level)}` : P.titleEn) }));
+  a.replaceChildren(...(hard.length ? [...hard, '.'] : []));
+  if (P.own) $('own').append(el('span', { className: 'own' }, el('button', { id: 'edit', textContent: 'Edit', onclick: () => editPage(P.page) }), el('button', { id: 'link', hidden: location.protocol == 'file:', textContent: SEND + ' link', onclick: e => sendLink(P.page, e.target) }), el('button', { id: 'del', textContent: 'Delete', onclick: () => deletePage(P.page) })));
 }
 function paint() {
   cells.forEach((c, i) => {
@@ -383,11 +446,19 @@ function micView() {
   const on = !!window.Speech && Speech.on, live = on && Speech.live; Sound.quiet(on);
   press($('mic'), live); $('mic').classList.toggle('wait', on && !live); $('mic').lastChild.textContent = live ? 'Listening' : on ? 'Getting ready' : 'Speak'; $('mic').setAttribute('aria-label', on ? 'Stop listening' : 'Speak');
 }
+// Every practice starts with one question: type, speak or both. Then there is only the text.
+let chosen = null;
+function choose(title, open) {
+  if (!window.Speech || !Speech.can) { open(); return focusBox(); }
+  chosen = open; $('what').replaceChildren(typeof title == 'string' ? title : el('span', zh(st.trad ? title.titleT : title.title)));
+  view('choose'); menus(); $('chooseh').focus({ preventScroll: true });
+}
+const practise = id => { const p = find(id); if (p) choose(p, () => load(id)); };
 function setMode(m, late = false) {
-  if (!window.pinyinPro) return withWords(() => setMode(m, true));
-  st.mode = m; micOn = m != 'type' && !late;      // late: the tap is over, and a browser starts the microphone only in a tap save();
-  if (kind == 'book') openBook(); else if (kind == 'drill') start(); else { keepRun(); start(); }
-  focusBox();
+  if (m != 'type' && !window.pinyinPro) return withWords(() => setMode(m, true));
+  if (m != 'type') st.ex = 'copy';                 // a hidden character cannot be read aloud
+  st.mode = m; micOn = m != 'type' && !late; save();      // late: the tap is over, and a browser starts the microphone only in a tap
+  chosen(); if (m != 'speak') focusBox();
 }
 function listen() { if (!typer.done && !document.hidden) Speech.start({ text: heard, state: micState }); micView(); }
 const WHY = { 'not-allowed': 'The microphone is blocked. Allow it for this site in your browser, then press “Speak”.', 'service-not-allowed': 'This browser does not allow speech here. On an iPhone, turn Siri on and open the site in Safari.', network: 'Speech needs the internet. Check your connection, then press “Speak”.',
@@ -583,7 +654,7 @@ function showPop(i) {
   const c = cells[ix[0]], w = $('work').getBoundingClientRect(), r = c.getBoundingClientRect(), pop = $('pop');
   pop.style.left = Math.max(8, Math.min(r.left - w.left, w.width - pop.offsetWidth - 8)) + 'px';
   const end = $('bar').hidden ? innerHeight : $('bar').getBoundingClientRect().top;      // no room below: above the word
-  pop.style.top = (r.bottom + 6 + pop.offsetHeight > end ? r.top - pop.offsetHeight - 6 : r.bottom + 6) - w.top + 'px';
+  pop.style.top = (r.bottom + 6 + pop.offsetHeight > end ? Math.max(4, r.top - pop.offsetHeight - 6) : r.bottom + 6) - w.top + 'px';
 }
 
 // ---------- settings
@@ -602,7 +673,7 @@ function setLetters(on) {
   else { typer.letters = on; composing = false; taken = 0; $('box').value = ''; typer.feed(''); if (typer.pos == order[0] && !typer.mistakes) ms = since = 0; menus(); paint(); }
   focusBox();
 }
-function setExercise(ex) { if (ex != 'copy' && !window.Lesson) return withWords(() => setExercise(ex)); st.ex = ex; if (ex != 'copy') { st.mode = 'type'; micOn = false; } load(P.id); focusBox(); }      // a hidden character cannot be read aloud
+function setExercise(ex) { shutOptions(); if (ex != 'copy' && !window.Lesson) return withWords(() => setExercise(ex)); st.ex = ex; if (ex != 'copy') { st.mode = 'type'; micOn = false; } load(P.id); focusBox(); }      // a hidden character cannot be read aloud
 // Both scripts have the same length, so the student keeps their place
 function setScript(t) {
   if (st.trad == t) return;
@@ -763,7 +834,7 @@ function editPage(page) {
 function deletePage(page) {
   if (!confirm(`Delete “${page.title}” and its stars?`)) return;
   pages = pages.filter(p => p.id != page.id); st.run = null; forget(page);
-  savePages(); save(); pages.length ? load(pages[0].id + '-1') : addPage();
+  savePages(); save(); goHome('mine');
 }
 
 // ---------- games
@@ -851,7 +922,7 @@ function openMe() {
 function mapRow(l) {
   const list = PASSAGES.filter(p => p.level == l), begun = list.filter(p => sum(starsOf(p.id))).length;
   return el('div', {}, el('h3', { textContent: `HSK ${levelName(l)}: ${begun} of ${list.length} done` }), el('div', { className: 'squares' }, ...list.map((p, i) => {
-    const n = sum(starsOf(p.id)), b = el('button', { title: st.trad ? p.titleT : p.title, className: n ? n > 14 ? 'full' : 'some' : '', onclick: () => { area = 'learn'; load(p.id); focusBox(); } }, String(i + 1), el('small', { textContent: n ? n > 14 ? '✓' : n + ' ★' : '' }));
+    const n = sum(starsOf(p.id)), b = el('button', { title: st.trad ? p.titleT : p.title, className: n ? n > 14 ? 'full' : 'some' : '', onclick: () => practise(p.id) }, String(i + 1), el('small', { textContent: n ? n > 14 ? '✓' : n + ' ★' : '' }));
     b.setAttribute('aria-label', `${p.titleEn}, ${n} of 15 stars`); return b;
   })));
 }
@@ -862,7 +933,7 @@ function drawResults() {
   $('charts').replaceChildren(...(log.length < 2 ? [el('p', { className: 'soft', textContent: 'Finish two exercises. Then you see here how you improve.' })] : [
     chart('Accuracy', log, x => x.a, v => v + '%', tell, 100), chart('Speed', log.filter(x => x.c), x => x.c, v => v + ' characters a minute', tell)]));
   $('results').hidden = !log.length;
-  $('results').lastElementChild.replaceChildren(el('tr', {}, ...['Day', 'Passage', 'Exercise', 'Right', 'Speed'].map(t => el('th', { textContent: t }))), ...log.slice().reverse().map(x => el('tr', {}, ...[date(x), find(x.id) ? el('button', { textContent: name(x), onclick: () => { load(x.id); focusBox(); } }) : name(x), EX[ORDER[x.ex]], x.a + '%', x.c || '–'].map(t => el('td', {}, t)))));
+  $('results').lastElementChild.replaceChildren(el('tr', {}, ...['Day', 'Passage', 'Exercise', 'Right', 'Speed'].map(t => el('th', { textContent: t }))), ...log.slice().reverse().map(x => el('tr', {}, ...[date(x), find(x.id) ? el('button', { textContent: name(x), onclick: () => practise(x.id) }) : name(x), EX[ORDER[x.ex]], x.a + '%', x.c || '–'].map(t => el('td', {}, t)))));
 }
 function chart(title, log, value, say, tell, top) {
   const box = el('figure', { className: 'chart' }, el('h3', { textContent: title })), v = log.map(value), t = Progress.trend(v);
@@ -927,8 +998,8 @@ function openLink() {
       page = pages.find(p => p.text == body) || putPage(s.slice(0, Math.max(0, cut)), body);
     }
   } catch {}
-  try { history.replaceState(null, '', location.href.split('#')[0]); } catch {}
-  if (page) load(page.id + '-1'); else alert('Part of this link is missing. Ask for the link again.');
+  try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {}
+  if (page) practise(page.id + '-1'); else alert('Part of this link is missing. Ask for the link again.');
   return !!page;
 }
 
@@ -954,14 +1025,16 @@ for (const b of document.querySelectorAll('.sizes button')) b.onclick = () => { 
 $('hint').onclick = () => { typer.hint(); row = 0; if (mode() == 'speak' || mode() == 'both' && toRead()) sayIt(typer.pos); paint(); focusBox(); };
 for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.mode);
 $('mic').onclick = () => { if (Speech.on && !Speech.live) micOff(); else micOn = !micOn; tell = ''; micOn ? listen() : hush(); micView(); paint(); if (mode() == 'both') focusBox(); };
-$('again').onclick = () => { round++; kind == 'book' ? openBook() : start({ against: race, anew: true }); focusBox(); };
+$('back').onclick = $('unchoose').onclick = leaveWork;
+addEventListener('popstate', () => { if (document.body.classList.contains('focus') && !(history.state && history.state.work)) goHome(); else if ($('work').hidden && history.state && history.state.work && P && !$('home').hidden) load(P.id); });
+$('again').onclick = () => { shutOptions(); round++; kind == 'book' ? openBook() : start({ against: race, anew: true }); focusBox(); };
 $('retry').onclick = () => { round++; kind == 'book' ? openBook() : start({ anew: true }); focusBox(); };
 $('race').onclick = () => { start({ against: st.best[P.id] }); focusBox(); };
 // At most five words: practice longer than the text itself makes people stop. The others are in Review.
 $('drill').onclick = () => { const w = text.words, some = [...new Set(weak().map(i => w[i]))].slice(0, 5); openWords('drill', drill(text.chars, text.pinyin, w, weak().filter(i => some.includes(w[i])))); focusBox(); };
 $('up').onclick = () => setExercise($('up').dataset.ex);
 $('next').onclick = () => {
-  if (area == 'book') toReview().length ? openBook() : load(find(st.id) ? st.id : todo(level));
+  if (area == 'book') { if (!toReview().length) return leaveWork(); openBook(); }
   else if (nextId()) load(nextId());
   else return addPage();
   focusBox();
@@ -990,7 +1063,7 @@ $('paste').onclick = () => { editing = null; openCheck({}); $('pagetext').focus(
 $('cancel').onclick = () => { closeForm(); addPage(); };
 $('leave').onclick = () => {
   if (changed() && !confirm('Throw this text away?')) return;
-  const page = editing; closeForm(); page ? openArea('mine') : addPage();
+  const page = editing; closeForm(); page ? load(P && P.own && P.page.id == page.id ? P.id : page.id + '-1') : pages.length ? goHome('mine') : addPage();
 };
 let wait; const typing = () => { clearTimeout(wait); wait = setTimeout(() => { pageInfo(); keepDraft(); }, 250); };
 $('pagetitle').oninput = typing; $('pagetext').oninput = () => { $('make').disabled = false; grow(); typing(); };
@@ -1000,7 +1073,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && unf
 $('make').onclick = () => {
   const page = putPage($('pagetitle').value, Lesson.clean($('pagetext').value), editing);
   if (!page) return pageInfo();
-  const again = editing && P && P.own && P.page.id == page.id; closeForm(); load(again ? P.id : page.id + '-1'); focusBox();
+  const again = editing && P && P.own && P.page.id == page.id; closeForm(); practise(again ? P.id : page.id + '-1');
 };
 // A photo dropped anywhere: without this the browser leaves the site to show it
 document.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
@@ -1033,11 +1106,13 @@ function moveOn() {
   const at = PASSAGES.findIndex(p => p.id == st.id), had = starsOf(st.id), k = onlyCopy() ? -1 : had.indexOf(0);
   if (at < 0 || st.run && st.run.id == st.id || st.game.days[Progress.day(Date.now())] || !had[onlyCopy() ? 0 : ORDER.indexOf(st.ex)]) return;
   if (k >= 0) return st.ex = ORDER[k];
-  const p = [...PASSAGES.slice(at), ...PASSAGES.slice(0, at)].find(p => !starsOf(p.id)[0]);
+  const p = PASSAGES.slice(at).find(p => !starsOf(p.id)[0]);      // never back down to an easier level
   if (p) { st.id = p.id; st.ex = 'copy'; }
 }
+const work = placed();                             // asked now: the waiting screen clears it
 function boot() {
-  if (!openLink()) load(st.id);
+  load(find(st.id) ? st.id : '1-1'); if (!work) goHome();
+  up = true; if (!openLink() && !work && !st.met && !st.game.done && !st.run && !pages.length) welcome();
 }
 Sound.on = st.sound; fit(); moveOn();
 ready(() => { const d = fetchSaved(DRAFT); if (window.Lesson && isObj(d) && typeof d.text == 'string' && d.text.trim()) { editing = pages.find(p => p.id == d.id) || null; openCheck({ title: String(d.title || ''), text: d.text, note: 'You had not finished this text.' }); first = ''; } });

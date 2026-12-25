@@ -28,7 +28,7 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
 
 // ---------- the site
 // Runs before the page's own scripts. A missing file of our own counts as an error too.
-const hook = '<script>window.__errors=[];addEventListener("error",function(e){var u=e.target!==window&&(e.target.src||e.target.href);' +
+const hook = '<script>try{sessionStorage.getItem("at")===null&&sessionStorage.setItem("at","work")}catch(e){}window.__errors=[];addEventListener("error",function(e){var u=e.target!==window&&(e.target.src||e.target.href);' +
   'if(!u)__errors.push(e.message+" ("+String(e.filename).split("/").pop()+":"+e.lineno+")");else if(u.indexOf(location.protocol+"//"+location.host)==0)__errors.push("cannot load "+u)},true);' +
   'addEventListener("unhandledrejection",function(e){__errors.push("promise: "+(e.reason&&e.reason.message||e.reason))})</script>';
 const hooked = html => html.replace(/<head[^>]*>/i, m => m + hook);
@@ -111,7 +111,9 @@ async function run([name, cmd, caps], display, dark) {
   const js = (f, ...args) => call('POST', '/execute/sync', { script: `return (${f}).apply(null,arguments)`, args });
   const find = async css => '/element/' + Object.values(await call('POST', '/element', { using: 'css selector', value: css }))[0];
   const press = async css => call('POST', await find(css) + '/click', {}).catch(e => { throw Error(`cannot click ${css}: ${e.message}`) });
-  const click = id => press('#' + id);
+  // The practice screen shows only the text: the other places are behind Back, most buttons behind Options
+  const click = async id => { if (id == 'again' && !await js(page.shown, id)) await press('#options'); return press('#' + id) };
+  const place = async css => { if (await js(() => document.body.classList.contains('focus'))) { await press('#back'); await until('Back does not lead home', 5, () => !document.body.classList.contains('focus')) } return press(css) };
   const type = async (text, css = '#box') => call('POST', await find(css) + '/value', { text });   // real key events; for a file input: the path of the file
   const mode = async id => { if (!await js(page.shown, id)) await click('options'); await click(id); await click('again') };   // on a phone the choice is in a panel
   const until = async (what, seconds, f, ...args) => { for (const t = Date.now(); Date.now() - t < seconds * 1000; await sleep(50)) if (await js(f, ...args)) return; throw Error(what) };
@@ -128,7 +130,9 @@ async function run([name, cmd, caps], display, dark) {
   };
   const colours = async () => {
     if (await js(() => matchMedia('(prefers-color-scheme:dark)').matches) !== dark) throw Error('the browser did not change its colours');
-    const all = await js(page.contrast), bad = all.filter(x => x.ratio < 3), head = all.find(x => x.header);
+    const all = await js(page.contrast); await js(() => document.getElementById('back').click()); await until('Back does not lead home', 5, () => !document.body.classList.contains('focus')); all.push(...await js(page.contrast)); await shot('home' + (dark ? ' dark' : ''));
+    await js(() => { document.getElementById('go').click(); if (!document.getElementById('choose').hidden) document.querySelector('[data-mode=type]').click() });
+    const bad = all.filter(x => x.ratio < 3), head = all.find(x => x.header);
     if (!head) throw Error('no text in the header'); if (bad.length) throw Error(`${bad.length} of ${all.length} texts cannot be read, such as ${bad[0].text}`);
     return `lowest contrast ${all[0].ratio}, in the header ${head.ratio}`;
   };
@@ -194,16 +198,16 @@ async function run([name, cmd, caps], display, dark) {
       });
     }
     if (await js(() => !!document.querySelector('[data-area]'))) await check('the other screens open and can be read', async () => {
-      await collect(); await load(); const names = await js(() => [...document.querySelectorAll('nav [data-area]')].filter(b => b.getClientRects().length).map(b => b.dataset.area));
+      await collect(); await load(); const names = await js(() => [...document.querySelectorAll('nav [data-area]')].map(b => b.dataset.area));
       for (const a of [...names, '#status']) {
-        await press(a[0] === '#' ? a : `nav [data-area=${a}]`); await sleep(300);
+        await place(a[0] === '#' ? a : `nav [data-area=${a}]`); await sleep(300);
         const wide = await js(() => document.documentElement.scrollWidth - innerWidth), bad = (await js(page.contrast)).find(x => x.ratio < 3); await shot('screen ' + a.replace('#', ''));
         if (wide > 0) throw Error(`${a} is ${wide} pixels wider than the window`); if (bad) throw Error(`${a}: cannot be read: ${bad.text}`);
       }
       return names.join(', ') + ', status';
     });
     if (await js(() => !!document.getElementById('glist'))) await check('the games start', async () => {
-      await collect(); await load(); const open = async () => { await press('nav [data-area=games]'); await until('the list of games is empty', 10, () => document.querySelectorAll('#glist button').length > 0) };
+      await collect(); await load(); const open = async () => { await place('nav [data-area=games]'); await until('the list of games is empty', 10, () => document.querySelectorAll('#glist button').length > 0) };
       await open(); const n = await js(() => document.querySelectorAll('#glist button').length);
       for (let i = 1; i <= n; i++) {
         if (i > 1) await open(); await press(`#glist .game:nth-child(${i}) button`);

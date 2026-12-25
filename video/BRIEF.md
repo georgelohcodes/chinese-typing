@@ -20,13 +20,17 @@ Learn Chinese by typing it, or by reading it aloud. Free to try, no sign-up, on 
 | 4 | **The end of a passage** | Red stamp 满分 "Full marks", five stars, points, falling red paper | `4-finished` |
 | 5 | **See yourself improve** | Two lines, accuracy and speed | `6-improve` |
 | 6 | **What you have done** | A map of all 70 passages, with stars | `7-map` |
-| 7 | **Words come back** | "Review 4": words return after 1, 3, 7, 14, 30 and 90 days | `2-type`, top row |
+| 7 | **Words come back** | "Review 4": words return after 1, 3, 7, 14, 30 and 90 days | `11-home` |
 | 8 | **Days in a row** | One exercise a day keeps the row; one day off a week is fine | `5-progress` |
 | 9 | **Your own book** | Take a photo of a page; its Chinese becomes practice. The photo stays on the device | `10-photo` |
 | 10 | **Two games** | Word rain: type each word before it lands. Pick the word: same sound, choose the right one | `9-games` |
 | 11 | **Ranks and seals** | From 童生 Beginner to 状元 First in the palace exam; 16 red seals | `8-seals` |
 
 Also there: fill the gaps, type from pinyin, tap a word for its meaning, show pinyin, Simplified and Traditional text, dark mode, works offline after the first visit (speaking needs the internet).
+
+## The way through the app
+
+First visit: "Pick the hardest line you can read" (`1-start`). Then every time: home with one big button (`11-home`), "How do you want to practise?" Type, Speak or Both (`12-choose`), then a screen with only the text. Back leads home. At home the top line and the button change with the student: a warm-up of known words after some days away, "Continue" when a text is half done.
 
 ## A 30-second order that fits
 

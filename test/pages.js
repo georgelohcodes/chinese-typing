@@ -2,7 +2,7 @@
 // Usage: node test/pages.js      exit code 1 when a check fails
 //   --page=<html file>  test another copy        --only=<text>  only the checks whose name holds the text
 //   --break             spoil one line of the site for each check (its last argument) and see the check fail
-const { chromium } = require('playwright'), http = require('http'), path = require('path'), fs = require('fs'), eq = require('node:assert/strict');
+const { chromium } = require('./nav'), http = require('http'), path = require('path'), fs = require('fs'), eq = require('node:assert/strict');
 const flag = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').slice(n.length + 3), only = flag('only'), spoil = process.argv.includes('--break');
 const file = path.resolve(flag('page') || path.join(__dirname, '../index.html')), photo = n => path.join(__dirname, 'photos', n);
 const KEY = 'hanzi-typing-v1', PAGES = 'hanzi-typing-pages', T = '今天下午，妈妈带我去超市买东西。\n超市里的人很多，我们买了苹果。', S = '我们今天下午去超市买东西，他说很好吃。';
@@ -29,7 +29,7 @@ const write = async (p, text, title = '') => { await add(p); if (await p.isVisib
 const make = async (p, text, title) => { await write(p, text, title); await p.click('#make'); await p.waitForSelector('.c.now'); };
 const form = p => p.evaluate(() => { const $ = id => document.getElementById(id), on = !$('add').hidden; return { pick: on && !$('pick').hidden, reading: on && !$('check').hidden && !$('reading').hidden, open: on && !$('check').hidden && !$('form').hidden, text: $('pagetext').value, title: $('pagetitle').value }; });
 const saved = (p, key = PAGES) => p.evaluate(k => JSON.parse(localStorage.getItem(k)) || [], key);
-const heading = p => p.textContent('#hard strong');
+const heading = p => p.textContent('#name strong');
 const place = p => p.evaluate(() => [document.querySelector('.c.now')?.dataset.i, document.querySelector('#list [aria-pressed=true]')?.dataset.id?.replace(/.*-/, '')].join(' in part '));
 const han = s => [...s].filter(c => /\p{Script=Han}/u.test(c)).join('');
 const sheet = p => p.evaluate(() => [...document.querySelectorAll('.c b span')].map(e => e.textContent).join(''));
@@ -65,7 +65,7 @@ check('a photo becomes a page that can be corrected and typed to the end; the ph
 
 check('another screen, a new photo or a reload while a photo is read', async s => {
   const p = await s.open(); await quickReader(p, 900); await area(p, 'mine'); await p.setInputFiles('#photo', photo('real-label-small.jpg')); await area(p, 'learn'); await area(p, 'mine'); eq.ok((await form(p)).reading, 'still reading after a look at the passages');
-  await area(p, 'learn'); await done(p); eq.ok(await p.isVisible('#work'), 'the student is not pulled away'); await area(p, 'mine'); eq.match((await form(p)).text, /图书馆/, 'the text waits'); await p.reload(); await started(p); await area(p, 'mine'); eq.match((await form(p)).text, /图书馆/, 'also after a reload');
+  await area(p, 'learn'); await done(p); eq.ok(await p.isVisible('#home'), 'the student is not pulled away'); await area(p, 'mine'); eq.match((await form(p)).text, /图书馆/, 'the text waits'); await p.reload(); await started(p); await area(p, 'mine'); eq.match((await form(p)).text, /图书馆/, 'also after a reload');
   await p.click('#leave'); eq.ok((await form(p)).pick, 'Cancel leads back'); await quickReader(p, 5000); await p.setInputFiles('#photo', photo('real-label-small.jpg')); await p.click('#cancel'); eq.ok((await form(p)).pick, 'Cancel while reading leads back');
   await quickReader(p, 5000); await p.setInputFiles('#photo', photo('real-label-small.jpg')); await quickReader(p, 0);
   await p.evaluate(b => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'b.jpg', { type: 'image/jpeg' })); document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, fs.readFileSync(photo('real-label-small.jpg')).toString('base64'));
@@ -125,19 +125,19 @@ check('the site opens again where the student stopped: own page, gaps, from piny
 }, ["$('work').hidden || kind == 'page' && !P", "$('work').hidden"]);
 
 check('edit in the middle keeps the place; delete one, delete all; 60 pages', async s => {
-  const p = await s.open(); await make(p, S.repeat(20), '长'); await p.evaluate(() => { document.querySelectorAll('#list [data-id]')[1].click(); for (let n = 0; n < 5; n++) { const b = document.getElementById('box'); b.value = document.querySelector('.c.now b span').textContent; b.dispatchEvent(new InputEvent('input', { bubbles: true })); } }); await p.waitForTimeout(60); const at = await place(p); eq.equal(at, '5 in part 2');
+  const p = await s.open(); await make(p, S.repeat(20), '长'); await p.evaluate(async () => { document.querySelectorAll('#list [data-id]')[1].click(); await new Promise(r => setTimeout(r, 60)); for (let n = 0; n < 5; n++) { const b = document.getElementById('box'); b.value = document.querySelector('.c.now b span').textContent; b.dispatchEvent(new InputEvent('input', { bubbles: true })); } }); await p.waitForTimeout(60); const at = await place(p); eq.equal(at, '5 in part 2');
   await p.click('#edit'); await p.click('#leave'); eq.equal(await place(p), at, 'Edit and Cancel'); await p.click('#edit'); await p.fill('#pagetitle', '新名'); await p.click('#make'); eq.deepEqual([await place(p), await heading(p)], [at, '新名'], 'a new title'); await p.click('#edit'); await p.fill('#pagetext', S); await p.click('#make'); eq.equal(await place(p), '0 in part 1', 'a much shorter text'); eq.equal((await saved(p)).length, 1);
   p.answer = false; await p.click('#del'); eq.equal((await saved(p)).length, 1, 'answer no'); p.answer = true;
   await p.evaluate(([k, S]) => localStorage.setItem(k, JSON.stringify(Array.from({ length: 60 }, (_, i) => ({ id: 'my' + (100 + i), title: 'L' + i, text: S.repeat(1 + i % 12), n: i % 7 + 1 })))), [PAGES, S]); await p.reload(); await started(p); await area(p, 'mine');
-  await p.evaluate(() => document.querySelector('[data-id="my106-7"]').click()); eq.equal(await heading(p), 'L6', 'a card for a part that is gone opens the page'); for (let n = 0; n < 60; n++) await p.evaluate(() => document.getElementById('del').click()); eq.equal((await saved(p)).length, 0); eq.ok((await form(p)).pick, 'all deleted: the page to add one');
-}, ['load(again ? P.id :', 'load(0 ? P.id :']);
+  eq.equal(await p.locator('[data-id="my106-7"]').count(), 0, 'no card for a part that is gone'); await p.evaluate(() => document.querySelector('[data-id="my106-1"]').click()); await p.waitForTimeout(60); eq.equal(await heading(p), 'L6'); for (let n = 0; n < 60; n++) await p.evaluate(async () => { document.getElementById('del').click(); const b = document.querySelector('#list [data-id]'); if (b) { b.click(); await new Promise(r => setTimeout(r)); } }); eq.equal((await saved(p)).length, 0); eq.ok((await form(p)).pick, 'all deleted: the page to add one');
+}, ['practise(again ? P.id :', 'practise(0 ? P.id :']);
 
 check('a copy brings everything to another device, twice does no harm, a damaged one changes nothing', async s => {
   const p = await s.open(); await make(p, T, '第三课'); await typeAll(p); const points = (await saved(p, KEY)).game.points; await area(p, 'me'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#savecopy')]), text = fs.readFileSync(await d.path(), 'utf8');
   const q = await s.open(); await make(q, '你好，学校。', '自己的'); const both = async why => { eq.deepEqual((await saved(q)).map(x => x.title).sort(), ['第三课', '自己的'].sort(), why); eq.equal((await saved(q, KEY)).game.points, points, why); };
   await load(q, text); await both('loaded'); await load(q, text); await both('twice'); q.answer = false; await load(q, { ...JSON.parse(text), pages: [] }); await both('answer no'); q.answer = true;
   for (const x of ['', 'hello', 'null', '{"a":1}', text.slice(0, -20), { app: KEY }, { app: KEY, st: {} }, { app: KEY, st: {}, pages: 'x' }, ' '.repeat(2.1e7)]) { await load(q, x); await both('damaged: ' + JSON.stringify(x).slice(0, 40)); }
-  await load(q, { app: KEY, st: {}, pages: [{ id: 'my1', title: { toString: 1 }, text: '你好' }, { id: 'my1', title: 'again', text: '你好' }, { id: 'my2', title: 'none', text: 'abc' }, null, 7] }); eq.equal((await saved(q)).length, 3, 'only the good page of a strange copy'); await area(q, 'mine'); eq.equal(await heading(q), '你好');
+  await load(q, { app: KEY, st: {}, pages: [{ id: 'my1', title: { toString: 1 }, text: '你好' }, { id: 'my1', title: 'again', text: '你好' }, { id: 'my2', title: 'none', text: 'abc' }, null, 7] }); eq.equal((await saved(q)).length, 3, 'only the good page of a strange copy'); await area(q, 'mine'); await q.click('#list [data-id]'); eq.equal(await heading(q), '你好');
 }, ['tidyPages([...more, ...pages])', 'more']);
 
 check('storage blocked or full: a clear message, and the page works', async s => {

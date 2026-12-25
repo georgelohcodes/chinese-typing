@@ -1,7 +1,7 @@
 // Checks what you give to others: dist/chinese-typing.html and dist/site. Run "npm run bundle" first.
 // Usage: node test/release.js [another folder with the same two things]
 // It uses both the way a student does, takes the internet away, and puts a new release over the old one.
-const { chromium } = require('playwright'), eq = require('node:assert/strict'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), zlib = require('zlib');
+const { chromium } = require('./nav'), eq = require('node:assert/strict'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), zlib = require('zlib');
 const { execFile } = require('child_process'), { pathToFileURL } = require('url');
 const root = path.join(__dirname, '..'), dist = path.resolve(process.argv[2] || path.join(root, 'dist')), PHOTO = 'real-book-lines.jpg', WAIT = 30000;
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'release-')); process.on('exit', () => fs.rmSync(temp, { recursive: true, force: true }));
@@ -128,7 +128,7 @@ async function tour(b, name, url, view, game, more) {
     const page = await p.evaluate(() => ({ js: [...document.scripts].filter(s => !s.type).map(s => s.textContent), big: Object.fromEntries([...document.querySelectorAll('[data-ocr]')].map(s => [s.dataset.ocr, s.textContent])), css: [...document.querySelectorAll('style')].map(s => s.textContent), licences: document.getElementById('licences').textContent }));
     const index = read(path.join(root, 'index.html')), names = r => [...index.matchAll(r)].map(m => m[1]), js = names(/<script(?: type="later")? src="([^"]+)"/g), css = names(/href="([^"]+\.css)"/g), w = {}; w.window = w;
     eq.equal(page.js.length, js.length); js.forEach((f, i) => same(page.js[i].trim().replaceAll('\\x3C', '<'), read(path.join(root, f)).trim().replaceAll('\\x3C', '<'), f));
-    eq.equal(page.css.length, css.length); css.forEach((f, i) => same(page.css[i].trim().replace(/url\(data:[^)]+\)/g, 'url()'), read(path.join(root, f)).trim().replace(/url\([^)]+\)/g, 'url()'), f));
+    eq.equal(page.css.length, css.length); css.forEach((f, i) => same(page.css[i].trim().replace(/url\([^)]+\)/g, 'url()'), read(path.join(root, f)).trim().replace(/url\([^)]+\)/g, 'url()'), f));
     for (const f of fs.readdirSync(path.join(root, 'ocr'))) if (f.endsWith('.js') && f != 'ocr.js') vm.runInNewContext(read(path.join(root, 'ocr', f)), w);
     eq.deepEqual(Object.keys(page.big).sort(), Object.keys(w.OCR_DATA).sort()); for (const k in w.OCR_DATA) same(page.big[k], w.OCR_DATA[k], 'ocr/' + k + '.js');
     for (const words of [/Apache License\s+Version 2\.0[^]*END OF TERMS/, /Permission is hereby granted[^]*Microsoft|Microsoft[^]*Permission is hereby granted/, /SIL OPEN FONT LICENSE/, /CC BY-SA 4\.0/]) eq.match(page.licences, words);

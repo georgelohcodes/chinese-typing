@@ -1,6 +1,6 @@
 // Checks use without internet: offline.js, sw.js, the manifest and the icons.
 // Usage: node test/offline.js [site folder] [--break]. --break damages the thing each check is about and wants to see that check fail.
-const { chromium } = require('playwright'), eq = require('node:assert/strict'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
+const { chromium } = require('./nav'), eq = require('node:assert/strict'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const args = process.argv.slice(2), breaking = args.includes('--break'), from = path.resolve(args.find(a => a[0] != '-') || path.join(__dirname, '..'));
 const HEAD = '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">';
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' };

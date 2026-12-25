@@ -3,7 +3,7 @@
 //   --only=<text>    only the screens whose name holds the text       --break   spoil the page first: the sweep must then find faults
 //   --shots=<dir>    no checks, only pictures of every screen at the sizes in LOOK, or in --sizes=360x640,1280x720
 // The page sits in a frame, because a frame changes its size at once. That makes 1,900 looks possible in about a minute.
-const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), http = require('http');
+const { chromium } = require('./nav'), fs = require('fs'), path = require('path'), http = require('http');
 const flag = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').slice(n.length + 3), root = path.join(__dirname, '..');
 const shots = flag('shots'), only = flag('only').split(',').filter(Boolean), spoil = process.argv.includes('--break');
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -47,7 +47,7 @@ const inside = () => {
   const input = v => { box().value = v; box().dispatchEvent(new InputEvent('input', { data: v, bubbles: true })); };
   const han = () => [...document.querySelectorAll('#sheet .c')].map(c => c.querySelector('b').textContent).filter(c => /\p{Script=Han}/u.test(c));
   window.T = {
-    click: s => { const e = $(s); if (!e) throw Error('no ' + s); e.click(); }, input, han,
+    click: s => { const e = $(s); if (!e) throw Error('no ' + s); e.click(); if (/^\[data-area="\d"\]$/.test(s)) $('#go').click(); }, input, han,      // a level, then its big button
     all: () => input(han().join('')),
     miss: n => { const all = han(); for (const [i, c] of all.entries()) { if (i % Math.ceil(all.length / n) == 0) { input('嗯'); input(''); } input(c); } },
     pop: where => {
@@ -91,10 +91,14 @@ const SCREENS = {
   popbottom: { go: p => click(p, '[data-area="6"]'), each: ['pop', 'bottom'] },
   wrong: { go: async p => { await click(p, '[data-area="2"]'); await p.evaluate(() => { T.input(T.han().slice(0, 12).join('')); T.input('嗯'); T.click('#hint'); T.input('嗯'); }); } },
   latin: { go: p => T(p, 'input', 'nihao') },
-  options: { go: p => click(p, '[data-area="2"]', '#options'), most: 1100 },
+  options: { go: p => click(p, '[data-area="2"]', '#options') },
   five: { seed: { ...some, id: '1-1' }, go: async p => { await T(p, 'all'); await click(p, '#trans summary'); } },
   slips: { seed: { game: { points: 190, chars: 95 }, id: '3-8' }, go: p => T(p, 'miss', 24) },
   race: { seed: { ...some, id: '1-1' }, go: async p => { await T(p, 'all'); await click(p, '#race'); await p.evaluate(() => T.input(T.han().slice(0, 3).join(''))); } },
+  welcome: { go: async p => { await p.evaluate(() => { window.asking = true; sessionStorage.clear(); localStorage.clear(); }); await p.evaluate(() => { location.reload(); }).catch(() => {}); await p.waitForTimeout(700); await p.evaluate(() => 1); } },
+  choose: { go: async p => { await p.evaluate(() => { window.asking = true; T.click('#go'); }); } },
+  home: { seed: { ...some, game: { ...some.game, days: days(3) } }, go: p => click(p, '#back') },
+  homemost: { seed: most, go: p => click(p, '#back') },
   mine0: { go: p => click(p, '[data-area=mine]') },
   mine: { seed: { ...some, id: 'my100-1' }, pages: pages(9, LONG), go: async () => {} },
   paste: { go: async p => { await click(p, '[data-area=mine]', '#paste'); await p.fill('#pagetitle', LONG); await p.fill('#pagetext', TALK.repeat(6)); await p.waitForTimeout(320); } },

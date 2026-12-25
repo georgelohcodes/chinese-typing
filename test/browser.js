@@ -1,7 +1,7 @@
 // The core of the site in Chromium, typed with a Chinese keyboard (IME). Usage: node test/browser.js [--only=<text>] [--break]
 // --break spoils the page once for each damage named under a check, and wants to see that check fail.
 // A slow machine is not a bug: checks wait for a state, never for a time. Texts may change: checks look at numbers, not at words.
-const { chromium } = require('playwright'), eq = require('node:assert/strict'), fs = require('fs'), http = require('http'), path = require('path'), { isDeepStrictEqual } = require('util');
+const { chromium } = require('./nav'), eq = require('node:assert/strict'), fs = require('fs'), http = require('http'), path = require('path'), { isDeepStrictEqual } = require('util');
 global.window = {}; require('../passages.js');
 const { PASSAGES } = window, { plain, HAN } = require('../engine.js'), Progress = require('../progress.js');
 const root = path.join(__dirname, '..'), breaking = process.argv.includes('--break'), only = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
@@ -116,7 +116,7 @@ check('all three exercises to the end: stars, points and seals by the rules', {}
   await k.type('jia', A.s.slice(1));
   let game = await ended(p, {}, { ...e, ex: 0, total: all, slips: 2, run: all - 2 }), run = all - 2;
   for (const [ex, name] of [[1, 'gaps'], [2, 'recall']]) {
-    await p.click(`#up[data-ex=${name}]`); await p.waitForSelector(`#exercises [data-ex=${name}][aria-pressed=true]`); await is(p, { end: false });
+    await p.click(`#up[data-ex=${name}]`); await p.waitForSelector(`#exercises [data-ex=${name}][aria-pressed=true]`, { state: 'attached' }); await is(p, { end: false });
     const [holes, seen] = await p.evaluate(() => { const show = c => getComputedStyle(c.querySelector('b span')).visibility == 'visible', all = [...document.querySelectorAll('#sheet .hole')]; return [all.length, all.filter(show).length + '/' + [...document.querySelectorAll('#sheet .given')].filter(c => !show(c)).length]; });
     eq.ok(holes > 5 && holes < all + 1, holes + ' empty squares'); eq.equal(seen, '0/0', 'empty squares must be empty and the others not');
     await typeRest(p, k); run += holes;
@@ -180,9 +180,9 @@ check('the progress page shows what was done', { saved: history() }, async ({ p 
 check('a saved copy brings everything to another device', { saved: history() }, async ({ p, open }) => {
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('#status').then(() => p.click('#savecopy'))]), copy = fs.readFileSync(await d.path());
   const other = await open({ saved: null }), q = other.p, give = buffer => q.setInputFiles('#loadcopy', { name: 'copy.json', mimeType: 'application/json', buffer });
-  await q.click('#status'); await give(Buffer.from('{"app":"other"}')); await same(() => other.said.length, 1, 'messages'); await says(q, '#status b', '0');
+  await q.click('[data-area=me]'); await give(Buffer.from('{"app":"other"}')); await same(() => other.said.length, 1, 'messages'); await says(q, '#status b', '0');
   await give(copy); await same(() => status(q), await status(p), 'the status'); await q.reload(); await same(() => status(q), await status(p), 'the status after a reload');
-  await same(() => missed(q), 1, 'missed words'); await q.click('[data-area=mine]'); await is(q, { text: PAGE });
+  await same(() => missed(q), 1, 'missed words'); await q.click('[data-area=mine]'); await q.click('#list [data-id]'); await is(q, { text: PAGE });
 }, ['app.js', 'pages = tidyPages([...more, ...pages]);', ''], ['app.js', 'st = copy; pages', 'pages']);
 
 check('a page sent as a link opens elsewhere, a cut link is refused', { web: true, permissions: ['clipboard-read', 'clipboard-write'] }, async ({ p, open }) => {

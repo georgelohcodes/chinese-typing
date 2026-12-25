@@ -2,7 +2,7 @@
 // Usage: node test/phone.js [screenshot folder]     exit code 1 when a check fails
 //   --page=<file or url>  test another copy        --only=<text>  only the checks whose name holds the text
 //   --break               spoil the page once per check (the last argument of each check) and see the check fail
-const { chromium } = require('playwright'), path = require('path'), fs = require('fs'), eq = require('node:assert/strict');
+const { chromium } = require('./nav'), path = require('path'), fs = require('fs'), eq = require('node:assert/strict');
 const flag = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').slice(n.length + 3);
 const shots = process.argv.slice(2).find(a => !a.startsWith('--')), only = flag('only'), spoil = process.argv.includes('--break');
 const file = flag('page') || path.join(__dirname, '../index.html'), url = /^\w+:\/\//.test(file) ? file : 'file://' + path.resolve(file);
@@ -308,7 +308,7 @@ for (const ios of [true, false]) for (const [w, h, kb] of [[390, 760, 336], [320
 check('Word rain, pinyin letters: Gboard composes, words count at once and the next one starts clean', [390, 760], async p => {
   await mode(p, 'letters'); await p.evaluate(() => document.querySelector('[data-area=games]').click()); await p.locator('#glist button').first().tap(); await p.waitForSelector('#stage .g-field'); await p.setViewportSize({ width: 390, height: 460 }); await soon(p);
   for (let i = 1; i <= 3; i++) {
-    const w = await type1(p, async z => { const l = await p.evaluate(z => { const x = PASSAGES.flatMap(P => [...P.s].map((c, i) => [c, P.p[i], P.w[i]])); for (let i = 0; i < x.length; i++) if (x.slice(i, i + [...z].length).map(a => a[0]).join('') == z) return x.slice(i, i + [...z].length).map(a => Engine.plain(a[1])).join(''); }, z); await android(p, [...l].map((_, k) => l.slice(0, k + 1)), l); });
+    const w = await type1(p, async z => { const l = await p.evaluate(z => { for (const level of [1, 2, 3, 4, 5, 6, 7]) { const w = Games.levelWords({ level }, 1e5).find(w => w.z == z); if (w) return w.p.map(Engine.plain).join(''); } }, z); await android(p, [...l].map((_, k) => l.slice(0, k + 1)), l); });
     const g = await game(p); eq.equal(g.right, i, `"${w}" counts`); eq.equal(g.text, '', 'nothing stays in the field');
   }
 }, () => ['input', 'compositionend'].forEach(n => addEventListener(n, e => e.stopImmediatePropagation(), true)));

@@ -3,7 +3,7 @@
 // must say the same: mistakes, characters a minute, accuracy, stars, points, days in a row, seals, missed words.
 // --break spoils the page once for each line of DAMAGE and wants to see a student notice it.
 // These find bugs. They do not tell you whether real students enjoy or learn from the site.
-const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
+const { chromium } = require('./nav'), fs = require('fs'), path = require('path');
 global.window = {}; require('../passages.js');
 const ALL = window.PASSAGES, { plain, HAN } = require('../engine.js'), { SEALS } = require('../progress.js');      // of the rules only the names of the seals
 const root = path.join(__dirname, '..'), home = 'file://' + root + '/', args = process.argv.slice(2), nums = args.filter(a => /^\d+$/.test(a));
@@ -205,7 +205,7 @@ class Student {
   }
   // The line at the top of the page
   async top() {
-    const { count } = this, got = await this.p.evaluate(() => { const [points, days] = [...document.querySelectorAll('#status b')].map(b => +b.textContent.replace(/,/g, '')); return { points, days: days || 0, today: parseInt(document.querySelector('#status .today').textContent) || 0, missed: +(/\d+$/.exec(document.querySelector('[data-area=book]').textContent) || [0])[0] - (() => { const o = JSON.parse(localStorage.getItem('hanzi-typing-v1')) || {}; return Progress.due(o.words || {}).filter(z => !(z in o.book)).length; })() }; });
+    const { count } = this, got = await this.p.evaluate(() => { const [points, days] = [...document.querySelectorAll('#status b')].map(b => +b.textContent.replace(/,/g, '')); return { points, days: days || 0, today: parseInt(document.querySelector('#status .today').textContent) || 0, missed: (() => { const o = JSON.parse(localStorage.getItem('hanzi-typing-v1')) || {}, due = Progress.due(o.words || {}).filter(z => !(z in o.book)).length, all = Object.keys(o.book || {}).length + due, shown = document.querySelector('[data-area=book]').textContent.replace(/^Review ?/, ''); return shown == (all > 12 ? '12+' : all || '') ? all - due : 'wrong: ' + shown; })() }; });
     this.same('the top line', got, { points: count.points, days: count.streak, today: count.today < 100 ? count.today : 0, missed: Object.keys(count.book).length });
   }
   // The progress screen
@@ -304,7 +304,7 @@ async function sameSound(s) {
 }
 async function twoDevices(s) {
   const give = async () => { const [d] = await Promise.all([s.p.waitForEvent('download'), s.p.click('#status').then(() => s.p.click('#savecopy'))]); return fs.readFileSync(await d.path()); };
-  const take = async buffer => { await s.p.click('#status'); await s.p.setInputFiles('#loadcopy', { name: 'copy.json', mimeType: 'application/json', buffer }); await s.until(async () => (await s.p.textContent('#status b')).replace(/,/g, '') == s.count.points); await s.progress(); };
+  const take = async buffer => { await s.p.click('[data-area=me]'); await s.p.setInputFiles('#loadcopy', { name: 'copy.json', mimeType: 'application/json', buffer }); await s.until(async () => (await s.p.textContent('#status b')).replace(/,/g, '') == s.count.points); await s.progress(); };
   await s.open(); await s.passage(); const first = { p: s.p, s: s.s }, one = s.count.row, a = await give();
   await s.open(); await take(a); await s.passage({ level: 2 }); const b = await give();
   Object.assign(s, first); s.count.row = one; await s.p.clock.pauseAt(s.now += 60000); await take(b); await s.passage({ level: 1 }); await s.progress();
@@ -342,7 +342,7 @@ async function randomKeys(s) {
   const b = await chromium.launch(), began = Date.now(), problems = [], rows = [], picked = students.filter(u => u.name.includes(only));
   const one = async (u, run, damage) => {
     const s = new Student(b, { ...u }, run, students.indexOf(u), damage);
-    try { if (u.does) await u.does(s); else { await s.open(); await s.passage(); await s.progress(); } } catch (e) { s.bad(e.message.split('\n')[0]); }
+    try { if (u.does) await u.does(s); else { await s.open(); await s.passage(); await s.progress(); } } catch (e) { s.bad(e.message.split('\n').slice(0, 3).join(' ') + (/students.js:\d+/.exec(e.stack) || '')); }
     await Promise.all(s.all.map(c => c.close().catch(() => {}))); return s;
   };
   const jobs = breaking ? DAMAGE.filter(d => picked.some(u => u.name.includes(d[0]))).map(d => async () => {

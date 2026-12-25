@@ -1,5 +1,5 @@
 // Speak mode in Chromium, with a pretend microphone: the test says what the browser "heard". Usage: node test/speak.js [--shots=<folder>] [--page=<address>]
-const { chromium } = require('playwright'), eq = require('node:assert/strict'), fs = require('fs'), http = require('http'), path = require('path');
+const { chromium } = require('./nav'), eq = require('node:assert/strict'), fs = require('fs'), http = require('http'), path = require('path');
 global.window = {}; require('../passages.js'); const { PASSAGES } = window, root = path.join(__dirname, '..'), shots = (process.argv.find(a => a.startsWith('--shots=')) || '').slice(8);
 const HAN = /\p{Script=Han}/u, types = { js: 'text/javascript', css: 'text/css', html: 'text/html' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split(/[?#]/)[0])); fs.readFile(f, (e, b) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': (types[f.split('.').pop()] || 'application/octet-stream') + '; charset=utf-8' }).end(b)); });
