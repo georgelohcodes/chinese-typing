@@ -1,0 +1,3 @@
+// Two functions with one name in a file: the later one silently replaces the earlier one. Once this nearly deleted everyone's progress.
+const { test } = require('node:test'), eq = require('assert').strict, fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+for (const f of fs.readdirSync(root).filter(f => f.endsWith('.js'))) test(f, () => { const seen = {}; for (const [, pad, name] of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/^( *)(?:async )?function (\w+)/gm)) { const k = pad.length + name; eq.ok(!seen[k] || pad.length > 2, name + ' is there twice'); seen[k] = 1; } });

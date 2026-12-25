@@ -84,3 +84,13 @@ async function small(e, r, key) {
   if (copy && page) fromCopy.add(e.resultingClientId);
   return copy || net;
 }
+
+// ---------- the daily reminder. Safari takes the permission away when a message comes and nothing is shown, so there is always a text
+addEventListener('push', e => {
+  let m = {}; try { m = e.data.json(); } catch {}
+  e.waitUntil(registration.showNotification(m.title || 'Your next passage is ready', { body: m.body || 'About three minutes.', icon: HOME + 'icons/icon-192.png', tag: 'daily', lang: 'en' }));
+});
+addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => { const w = list.find(c => c.url.startsWith(HOME)); return w ? w.focus() : clients.openWindow(HOME); }));
+});

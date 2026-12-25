@@ -16,6 +16,10 @@
 <div><h2 id="welcomeh">Pick the hardest line you can read</h2><p class="soft">You start there. You can change it later.</p>
 <div id="lines" class="picks" role="group" aria-labelledby="welcomeh"></div><button id="look">Look around first</button></div>
 </section>
+<section id="account" class="in" hidden>
+<button id="unaccount" class="back">Back</button>
+<form id="aform" novalidate><h2 id="accounth" tabindex="-1"></h2><p id="asay"></p><div id="afields"></div><p id="amsg" role="alert"></p><div id="abuttons" class="picks"></div></form>
+</section>
 <section id="home" class="in sec">
 <h2 id="homeh" hidden>My pages</h2>
 <div id="hi" hidden></div>
@@ -106,12 +110,13 @@
 <div class="wide"><h2>What you have done</h2><div id="map"></div></div>
 <div class="wide"><h2 id="sealsh"></h2><ul id="seals"></ul></div>
 <div class="wide"><h2 id="idiomsh"></h2><p class="soft" id="idiomswhy">Each day you reach your goal brings a new one.</p><div id="idioms"></div></div>
-<div class="wide"><h3>Keep your progress</h3><p class="soft">Everything is saved in this browser only. Save a copy to move it to another phone or computer.</p>
+<div class="wide" id="mine" hidden><h3>Your account</h3><p id="minesay" role="status"></p><div class="row" id="minedo"></div></div>
+<div class="wide"><h3>Keep your progress</h3><p class="soft" id="where">Everything is saved in this browser only. Save a copy to move it to another phone or computer.</p>
 <div class="row"><button id="savecopy">Save a copy</button><label class="file">Load a copy<input type="file" id="loadcopy" accept=".json,application/json"></label><button id="install" hidden>Add to home screen</button></div></div>
 </section>
 </main>
 <button id="gquit" hidden>Stop</button>
 <script src="passages.js"></script><script src="engine.js"></script><script src="progress.js"></script><script src="speech.js"></script><script src="sound.js"></script><script src="app.js"></script>
 <!-- The page works without these for the first seconds. app.js waits for them where it needs them. -->
-<script type="later" src="hsk.js"></script><script type="later" src="vendor/pinyin-pro.js"></script><script type="later" src="lesson.js"></script><script type="later" src="meanings.js"></script><script type="later" src="games.js"></script><script type="later" src="ocr/ocr.js"></script><script type="later" src="offline.js"></script>
+<script type="later" src="hsk.js"></script><script type="later" src="vendor/pinyin-pro.js"></script><script type="later" src="lesson.js"></script><script type="later" src="meanings.js"></script><script type="later" src="games.js"></script><script type="later" src="ocr/ocr.js"></script><script type="later" src="offline.js"></script><script type="later" src="config.js"></script><script type="later" src="merge.js"></script><script type="later" src="account.js"></script>
 </body></html>

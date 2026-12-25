@@ -1,4 +1,4 @@
-const VERSION = 'a1b6099c6054';
+const VERSION = 'f57fb9f5fdea';
 const READER = '69eeeda2caa1';
 // bundle.js puts a hash of all files in line 1 and a hash of the ocr folder in line 2. With 'dev' a saved copy is only used when the network fails.
 // The page and its small files: the saved copy at once, so that opening never waits for the network. A new release is saved whole in the
@@ -84,3 +84,13 @@ async function small(e, r, key) {
   if (copy && page) fromCopy.add(e.resultingClientId);
   return copy || net;
 }
+
+// ---------- the daily reminder. Safari takes the permission away when a message comes and nothing is shown, so there is always a text
+addEventListener('push', e => {
+  let m = {}; try { m = e.data.json(); } catch {}
+  e.waitUntil(registration.showNotification(m.title || 'Your next passage is ready', { body: m.body || 'About three minutes.', icon: HOME + 'icons/icon-192.png', tag: 'daily', lang: 'en' }));
+});
+addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => { const w = list.find(c => c.url.startsWith(HOME)); return w ? w.focus() : clients.openWindow(HOME); }));
+});

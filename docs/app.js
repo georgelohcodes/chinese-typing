@@ -61,6 +61,7 @@ function tidy(o) {
     trad: !!o.trad, letters: !!o.letters, pinyin: !!o.pinyin, aloud: !!o.aloud, sound: o.sound !== false,
     mode: ['speak', 'both'].includes(o.mode) ? o.mode : 'type', words: Progress.cleanWords(o.words),
     best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), run: isObj(o.run) ? o.run : null, game: Progress.clean(o.game),
+    later: !!o.later,                               // does not want an account now
     met: !!o.met,                                   // has answered the first question
     from: [...LEVELS, 'mine', 'book'].includes(o.from) ? o.from : 0, top: wholeNumbers(o.top)
   };
@@ -79,9 +80,9 @@ function tidyPages(list) {
 }
 let st = tidy(fetchSaved(KEY)), pages = tidyPages(fetchSaved(PAGES));
 let kept = true;
-const save = () => kept = store(KEY, st);
+const save = () => { kept = store(KEY, st); if (window.Account) Account.touch(); return kept; };
 const bare = () => pages.map(({ id, title, text, n }) => ({ id, title, text, n }));       // without what is worked out from the text
-const savePages = () => store(PAGES, bare());
+const savePages = () => { const ok = store(PAGES, bare()); if (window.Account) Account.touch(); return ok; };
 
 // ---------- what is open
 let area = 'learn', level = 1, P = null, text = null, kind = 'page';   // kind: page, drill (words missed just now), book (all missed words)
@@ -188,8 +189,10 @@ function today1() {
   } else hero({ textContent: 'You have every star' }, 'Now a page from your own book', addPage, 'Add a page');
   $('warm').hidden = warm || due < 5; $('warm').textContent = 'Review ' + words; $('warm').onclick = review;
   // An iPhone: Safari can delete what a site has saved after a week without a visit, an app on the home screen has its own count
-  const add = G.done && Object.keys(G.days).length < 4 && window.Offline && Offline.canInstall && Offline.canInstall();
-  $('keep').hidden = !add;
+  const join = G.done && window.Account && !Account.me && !young() && !st.later;
+  const add = !join && G.done && Object.keys(G.days).length < 4 && window.Offline && Offline.canInstall && Offline.canInstall();
+  $('keep').hidden = !add && !join;
+  if (join) $('keep').replaceChildren(el('button', { textContent: 'Keep your progress on every device', onclick: () => openAccount() }));
   if (add == 'steps') $('keep').textContent = 'Keep your progress: tap Share, then Add to Home Screen. Safari can delete it after 7 days without a visit.';
   else if (add) $('keep').replaceChildren(el('button', { textContent: 'Install as an app', onclick: async () => { await Offline.install(); menus(); } }));
 }
@@ -223,9 +226,9 @@ function goHome(a = P && P.own && area != 'book' ? 'mine' : 'learn') {
 function leaveWork() { if (history.state && history.state.work) history.back(); else goHome(); }
 function shutOptions() { $('opts').classList.remove('open'); $('options').setAttribute('aria-expanded', false); }
 function view(name) {
-  const work = name == 'work', alone = work || name == 'choose' || name == 'welcome'; document.body.classList.toggle('focus', alone); setPlace(work ? 'work' : '');
+  const work = name == 'work', alone = work || name == 'choose' || name == 'welcome' || name == 'account'; document.body.classList.toggle('focus', alone); setPlace(work ? 'work' : '');
   if (alone && $(name).hidden) { shutOptions(); scrollTo(0, 0); if (up && name != 'welcome' && !(history.state && history.state.work)) try { history.pushState({ work: 1 }, ''); } catch {} }
-  stopGame(); if (name != 'work') hush(); if (name != 'work' && typer) { keepRun(); pause(); } for (const v of ['wait', 'welcome', 'home', 'choose', 'work', 'add', 'empty', 'play', 'me']) $(v).hidden = v != name;
+  stopGame(); if (name != 'work') hush(); if (name != 'work' && typer) { keepRun(); pause(); } for (const v of ['wait', 'welcome', 'account', 'home', 'choose', 'work', 'add', 'empty', 'play', 'me']) $(v).hidden = v != name;
 }
 // The first passage of a level that still needs a star
 const todo = l => { const list = PASSAGES.filter(p => p.level == l); return (list.find(p => !starsOf(p.id)[0]) || list[0]).id; };
@@ -915,6 +918,7 @@ function openMe() {
   const idioms = Progress.IDIOMS.slice(0, Progress.goalDays(G.days));
   $('idiomswhy').hidden = !!idioms.length; $('idiomsh').textContent = `Idioms: ${idioms.length} of ${Progress.IDIOMS.length}`;
   $('idioms').replaceChildren(...idioms.map(i => el('div', {}, el('span', zh(st.trad ? i.t : i.zh)), el('small', { textContent: `${i.py.join(' ')}. ${i.en}.` }))));
+  showAccount();
   const add = window.Offline && Offline.canInstall && Offline.canInstall();
   $('install').hidden = !add; $('install').textContent = add == 'button' ? 'Install as an app' : 'Add to home screen'; if (add) $('install').onclick = async () => { const steps = await Offline.install(); if (typeof steps == 'string') $('install').textContent = steps; else renew(); };
 }
@@ -964,6 +968,93 @@ async function loadCopy(file) {
   st = copy; pages = tidyPages([...more, ...pages]); st.run = null; Sound.on = st.sound;
   if (![save(), savePages()].every(Boolean)) alert('This browser could not save the copy. It will be gone when you close the site.'); P = null; load(find(st.id) ? st.id : '1-1'); openMe();
 }
+
+// ---------- account and reminders (account.js). The screens ask one thing at a time, so that they work with speech input too
+const YOUNG = 'hanzi-typing-young', young = () => { try { return !!localStorage.getItem(YOUNG); } catch { return false; } };
+const jsonOf = o => JSON.parse(JSON.stringify(o).replace(/\\u0000|\\ud[89a-f][\da-f]{2}/gi, ''));      // characters that a database refuses
+const share = () => jsonOf({ game: st.game, words: st.words, book: st.book, best: st.best, top: st.top, set: { id: st.id, ex: st.ex, trad: st.trad, letters: st.letters, pinyin: st.pinyin, aloud: st.aloud, met: st.met, from: st.from }, pages: bare() });
+// What the account has, after merging. In the middle of practice the open text and its settings stay as they are. letters: is this keyboard's matter
+function take(d, fresh) {
+  const { id, ex, trad, letters, pinyin, aloud, from } = st, at = ['home', 'me', 'account'].find(v => !$(v).hidden), next = tidy({ ...st, ...d, ...d.set }), old = [st, pages];
+  if (!at) Object.assign(next, { id, ex, trad, pinyin, aloud, from });
+  if (!at || !fresh) next.letters = letters;
+  st = next; pages = tidyPages(d.pages);
+  if (!store(KEY, st) || !store(PAGES, bare())) { [st, pages] = old; store(KEY, st); store(PAGES, bare()); return false; }
+  if (at) reopen(at); else menus();
+  return true;
+}
+function reopen(at) {
+  const a = area, was = up; if (P && P.id == st.id && !P.own) return at == 'me' ? openMe() : menus();
+  up = false; P = null; load(find(st.id) ? st.id : '1-1'); up = was;
+  if (at == 'me') openMe(); else if (at == 'account') { view('account'); menus(); } else goHome(a == 'mine' && pages.length ? 'mine' : 'learn');
+}
+function emptyDevice() { const { size, sound } = st; st = tidy({ size, sound, met: true }); pages = []; store(KEY, st); store(PAGES, []); try { localStorage.removeItem(DRAFT); } catch {} P = null; reopen(['home', 'me', 'account'].find(v => !$(v).hidden) || 'home'); }
+const LINE = { server: 'No answer from the server. Check your internet and try again.', wait: 'Too many tries. Wait a minute, then try again.', email: 'This address does not work. Check it and try again.', code: 'This code is wrong or too old. Check the newest mail.', other: 'The progress on this device is in another account. Use the same email address as before.' };
+// One step: a heading, a line, at most one field, buttons. act gets the field's text and gives a line when something is wrong
+function step({ title, say = '', field, buttons }) {
+  const input = field && el('input', { id: 'afield', ...field }), msg = $('amsg'); if (input) input.setAttribute('aria-labelledby', 'accounth');
+  $('accounth').textContent = title; $('asay').replaceChildren(...[].concat(say)); $('afields').replaceChildren(...(input ? [input] : [])); msg.textContent = '';
+  const run = async act => {
+    const all = [...$('abuttons').children]; if (all.some(b => b.disabled)) return; all.forEach(b => b.disabled = true); msg.textContent = '';
+    let bad = ''; try { bad = await act(input ? input.value.trim() : ''); } catch { bad = LINE.server; }
+    if (bad) { msg.textContent = bad; if (input && input.isConnected) input.focus(); } all.forEach(b => b.disabled = false);
+  };
+  $('abuttons').replaceChildren(...buttons.map(([name, act, main]) => el('button', { type: 'button', className: main ? 'main' : '', textContent: name, onclick: () => run(act) })));
+  $('aform').onsubmit = e => { e.preventDefault(); run(buttons[0][1]); };
+  if (input && field.auto) input.oninput = () => { if (field.auto.test(input.value.trim())) run(buttons[0][1]); };
+  view('account'); (input || $('accounth')).focus();
+}
+const closeAccount = () => { if (history.state && history.state.work) history.back(); else goHome('learn'); };
+const notNow = ['Not now', () => { st.later = true; save(); closeAccount(); }];
+function openAccount() {
+  const m = Account.me; if (m) return askCode(m.email);
+  // A neutral question, before anything else is asked. The year is not saved. Whoever may be under 13 keeps practising without an account
+  step({ title: 'What year were you born?', say: 'An account saves your progress on all your devices. The year is not saved.', field: { inputMode: 'numeric', maxLength: 4, autocomplete: 'bday-year' }, buttons: [['Next', y => {
+    const now = new Date().getFullYear(); if (!/^\d{4}$/.test(y) || +y > now || +y < now - 120) return 'Type the year with 4 digits.';
+    if (now - y <= 13) { try { localStorage.setItem(YOUNG, 1); } catch {} step({ title: 'You can go on without an account', say: 'Your progress is saved on this device. For another device, ask a parent or your teacher to use “Save a copy” under Progress.', buttons: [['Back to practice', closeAccount, true]] }); return; }
+    askEmail();
+  }, true], notNow] });
+}
+const askEmail = (was = '') => step({ title: 'What is your email address?', say: [el('span', { textContent: 'We send you a code. There is no password. ' }), el('button', { type: 'button', className: 'plain', textContent: 'What is saved?', onclick: e => { e.target.replaceWith(el('span', { textContent: PRIVATE })); } })],
+  field: { type: 'email', autocomplete: 'email', autocapitalize: 'off', spellcheck: false, value: was }, buttons: [['Send me a code', async mail => { mail = mail.replace(/\s+/g, '').toLowerCase(); return /^[^@]+@[^@]+\.[^@.]{2,}$/.test(mail) ? askCode(mail) : LINE.email; }, true], notNow] });
+const PRIVATE = 'Your email address, your points, stars, days and words, your settings and the texts you added yourself. Photos stay on your device. Only you can read it with your sign-in, and the people who run this site can reach it to keep it working. You can delete it all at any time under Progress.';
+async function askCode(mail) {
+  const bad = await Account.code(mail); if (bad) return LINE[bad];
+  step({ title: 'Type the code from the mail', say: `We sent 6 digits to ${mail}. No mail? Look in the spam folder.`, field: { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 12, auto: /^(\d\s*){6}$/ },
+    buttons: [['Sign in', async c => { c = c.replace(/\D/g, ''); if (c.length != 6) return 'The code has 6 digits.'; const bad = await Account.enter(mail, c); if (bad) return LINE[bad]; Account.me.remind || way() == 'no' ? closeAccount() : askTime(true); }, true],
+      ['Send a new code', async () => { const bad = await Account.code(mail); return bad ? LINE[bad] : 'A new code is on its way.'; }], ...(Account.me ? [] : [['Another address', () => askEmail(mail)]])] });
+}
+const way = () => Account.way();
+// The same time tomorrow is when most people are free again. first: right after signing in
+function askTime(first) {
+  const r = Account.me && Account.me.remind, d = new Date(), w = way(), mail = w != 'push', two = n => String(n).padStart(2, '0');
+  const why = { home: 'On this device the reminder comes by email. For a notification instead: tap Share, then Add to Home Screen, and sign in there.', denied: 'Notifications are blocked in this browser’s settings, so the reminder comes by email.' }[w] || '';
+  const set = byMail => async at => {
+    if (!/^\d\d:\d\d/.test(at)) return 'Choose a time.';
+    const got = await Account.remind(at.slice(0, 5), byMail); if (got == 'push' || got == 'mail') { done(); return; }
+    askTime(first); $('amsg').textContent = 'No notifications, then. You can have the reminder by email.';
+  };
+  const done = () => first ? closeAccount() : openMe();
+  step({ title: first ? 'You are signed in. Shall we remind you each day?' : 'When shall we remind you?', say: ['At most once a day, and never on a day you have practised. ' + why], field: { type: 'time', value: r ? r.at : two(d.getHours()) + ':' + two(d.getMinutes() - d.getMinutes() % 5) },
+    buttons: [[mail ? 'Remind me by email' : 'Remind me', set(mail), true], r ? ['No more reminders', async () => { await Account.noReminder(); done(); }] : [first ? 'No, thanks' : 'Back', done]] });
+}
+function showAccount() {
+  const m = window.Account && Account.me; $('mine').hidden = !window.Account || !m && young();
+  $('where').textContent = m ? 'A copy as a file, for yourself.' : 'Everything is saved in this browser only. Save a copy to move it to another phone or computer.'; if (!window.Account) return;
+  const r = m && m.remind, b = (textContent, onclick, className = '') => el('button', { textContent, onclick, className });
+  $('minesay').textContent = !m ? 'Sign in, and your progress is on all your devices.' : { again: `Sign in again as ${m.email} to go on saving.`, saving: 'Saving…', offline: `${m.email}. Not saved yet: no connection. It is safe on this device and goes out later.`, full: 'This browser has no space left, so nothing new is shared.' }[Account.state] || `${m.email}. Saved.`;
+  if (r) $('minesay').append(` Reminder at ${r.at}${r.mail ? ' by email' : ''}.`);
+  const gone = async force => { $('minesay').textContent = 'Signing out…'; if (await Account.leave(force)) return openMe(); if (confirm('Your newest progress is not in your account yet, because there is no connection. Sign out and lose it?')) gone(true); else openMe(); };
+  fill($('minedo'), ...(!m ? [b('Sign in', () => openAccount(), 'main')] : [...(Account.state == 'again' ? [b('Sign in again', async () => { const bad = await openAccount(); if (bad) $('minesay').textContent = bad; }, 'main')] : way() == 'no' ? [] : [b(r ? 'Change reminder' : 'Remind me each day', () => askTime(false))]),
+    b('Sign out', () => gone(false)), b('Delete my account', () => step({ title: 'Delete your account?', say: 'Your email address and everything saved in your account are deleted for good. What is on this device stays here.', buttons: [['Delete my account', async () => { await Account.erase(); openMe(); }], ['Keep it', () => openMe(), true]] }))]));
+}
+$('unaccount').onclick = closeAccount;
+async function openStop() {
+  const m = /^#stop=([\da-f-]{36})/.exec(location.hash); if (!m || !window.Account) return;
+  try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {}
+  const ok = await Account.stop(m[1]); step({ title: ok ? 'No more reminders' : 'That did not work', say: ok ? 'You can turn them on again under Progress.' : LINE.server, buttons: [['Go to practice', closeAccount, true]] });
+}
+ready(() => { if (!window.Account) return; Account.start({ get: share, put: take, clear: emptyDevice, changed: () => { if (!$('me').hidden) showAccount(); } }); renew(); openStop(); });
 
 // ---------- links and results to send
 async function copyText(s) {
@@ -1089,7 +1180,7 @@ $('gquit').onclick = () => { if (!game || !game.quit()) openGames(); };         
 $('gother').onclick = () => openGames();
 $('savecopy').onclick = saveCopy;
 $('loadcopy').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadCopy(f); e.target.value = ''; });
-addEventListener('hashchange', () => withWords(openLink));
+addEventListener('hashchange', () => { withWords(openLink); openStop(); });
 // The site is open in two tabs: take over what the other one saved
 addEventListener('storage', e => { if (e.key == KEY || e.key == PAGES) sync(); });
 addEventListener('pageshow', e => { if (e.persisted) sync(); });       // Back brings an old copy of the page

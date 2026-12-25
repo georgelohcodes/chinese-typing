@@ -33,9 +33,39 @@ This is from memory and was not tested on real phones. At the web address, a stu
 
 ## What is saved, and where
 
-Only in the student's browser: progress, missed words, settings and the text of their own pages. There is no account and no server that collects anything. Photos never leave the device and are not saved.
+Only in the student's browser: progress, missed words, settings and the text of their own pages. Accounts are built but switched off: `config.js` names no server, so nothing leaves the browser. Photos never leave the device and are not saved.
 
 Clearing the browser's data deletes the progress. Safari may also do so after seven days without a visit, unless the site is on the home screen. "Save a copy" on the Progress screen makes a file that can be loaded on another device.
+
+## Accounts and reminders
+
+Built and tested on a local copy of the server, not yet online. A student signs in with a code by email. Points, stars, days, words, settings and own texts are then on every device. Photos stay on the device. A reminder comes at most once a day, never on a day with practice, and stops by itself when it is ignored.
+
+- `account.js`: sign-in, saving, reminders. `merge.js`: puts two devices together. `sw.js`: shows the notification.
+- `supabase/`: tables and rules (`migrations`), the reminder sender (`functions/remind`), the mail with the code (`templates`).
+
+### Try it on this computer
+
+Needs Docker. No account, no cost, and no mail leaves the computer.
+
+1. `npm run server` starts it. The first time it downloads about 2 GB. It prints a line for `config.js` and the address of the pretend mailbox.
+2. `node test/account-server.js` and `node test/account.js` test it. Without the server they are skipped.
+3. To click through it: put the printed line into `config.js`, open the site from a local web server, and take the code from the mailbox. Do not commit that line.
+4. `npm run server -- stop` stops it.
+
+### Put it online
+
+These steps have not been run yet.
+
+1. Make a project at supabase.com. The free plan is enough to try. It goes to sleep after a week without use.
+2. Add a mail service (Supabase: Authentication, Emails, SMTP). The built-in one is only for trying. The reminder mails are written for Resend; another service needs a change in `functions/remind/index.js`.
+3. `npx supabase@3.8.0 link`, then `db push`, `config push` and `functions deploy remind`. Read what `config push` wants to change before you say yes.
+4. `npx supabase@3.8.0 secrets set` for `PUSH_PUBLIC`, `PUSH_PRIVATE`, `PUSH_CONTACT`, `REMIND_KEY`, `SITE_URL`, `MAIL_KEY`, `MAIL_FROM`. Make new keys, not the ones in `supabase/functions/.env`. Never set `PUSH_TEST_HOST` there.
+5. In the SQL editor: `select vault.create_secret('https://PROJECT.supabase.co/functions/v1/remind', 'remind_url'); select vault.create_secret('THE REMIND_KEY', 'remind_key');`
+6. Put the address, the publishable key and `PUSH_PUBLIC` into `config.js`, then publish the site.
+7. Test with a real iPhone, a real Android phone and a real mailbox.
+
+Before students use it: a privacy page with your name and address, and a decision about children. Now a student who may be under 13 cannot make an account and practises without one. Some countries set a higher age.
 
 ## Change the content
 

@@ -1,0 +1,21 @@
+{
+  // Only what differs from the usual settings. The same file sets up the local copy and the real project (see README).
+  "project_id": "chinese-typing",
+  "auth": {
+    "site_url": "https://georgelohcodes.github.io/chinese-typing/",
+    "rate_limit": {
+      // For each internet address in 5 minutes. A whole class sits behind one.
+      "sign_in_sign_ups": 200, "token_verifications": 200, "token_refresh": 600
+    },
+    "email": {
+      // An address counts only after its owner has typed the code
+      "enable_confirmations": true, "otp_length": 6, "otp_expiry": 3600, "max_frequency": "20s",
+      "template": {
+        "magic_link": { "subject": "Your code for Chinese typing", "content_path": "./supabase/templates/code.html" },
+        "confirmation": { "subject": "Your code for Chinese typing", "content_path": "./supabase/templates/code.html" }
+      }
+    }
+  },
+  "functions": { "remind": { "verify_jwt": false, "entrypoint": "./functions/remind/index.js" } },
+  "studio": { "enabled": false }, "storage": { "enabled": false }, "realtime": { "enabled": false }, "analytics": { "enabled": false }
+}
