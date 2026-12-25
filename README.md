@@ -33,13 +33,13 @@ This is from memory and was not tested on real phones. At the web address, a stu
 
 ## What is saved, and where
 
-Only in the student's browser: progress, missed words, settings and the text of their own pages. Accounts are built but switched off: `config.js` names no server, so nothing leaves the browser. Photos never leave the device and are not saved.
+In the student's browser: progress, missed words, settings and the text of their own pages. For a student who signs in, also on the server (see below); without an account nothing leaves the browser. Photos never leave the device and are not saved.
 
 Clearing the browser's data deletes the progress. Safari may also do so after seven days without a visit, unless the site is on the home screen. "Save a copy" on the Progress screen makes a file that can be loaded on another device.
 
 ## Accounts and reminders
 
-The server is online and tested (Supabase project `eugzuprezptfhdxukcht`, Singapore, free plan). The live site does not use it yet: `config.js` still names no server. A student signs in with a code by email. Points, stars, days, words, settings and own texts are then on every device. Photos stay on the device. A reminder comes at most once a day, never on a day with practice, and stops by itself when it is ignored.
+The server is online and tested (Supabase project `eugzuprezptfhdxukcht`, Singapore, free plan). The site uses it: see `config.js`. A student signs in with a code by email. Points, stars, days, words, settings and own texts are then on every device. Photos stay on the device. A reminder comes at most once a day, never on a day with practice, and stops by itself when it is ignored.
 
 - `account.js`: sign-in, saving, reminders. `merge.js`: puts two devices together. `sw.js`: shows the notification.
 - `supabase/`: tables and rules (`migrations`), the reminder sender (`functions/remind`), the mail with the code (`templates`).
@@ -55,7 +55,7 @@ Needs Docker. No account, no cost, and no mail leaves the computer.
 
 ### Put it online
 
-Done on 25 December 2026: 1, 3, 5, and 4 without the two `MAIL_` values. Not done: 2, 6, 7. The mail text of step 3 is still missing: on the free plan Supabase accepts it only after step 2, so run `config push` again then. Until then the mail holds a link and no code, and nobody can sign in.
+Done on 25 December 2026: 1 to 6. Step 2 uses Gmail (about 500 mails a day), so `MAIL_KEY` and `MAIL_FROM` are not set and reminders come as notifications only, not by mail. Do step 2 before step 3: on the free plan Supabase refuses the mail text without an own mail service. Not done: 7.
 
 `PUSH_PUBLIC` is `BOWMx2KZARMZ1dGXjeEs4P7sc-1Q8UR-PW5a0WCGcxObKrbb5_2530FYw7ZEEnYHIVf03AXjgwUV_ZadlGZDFAM`.
 
@@ -71,7 +71,7 @@ Before students use it: the privacy page (`#privacy`, text in `index.html`) is a
 
 ## Schools and teachers
 
-Built and tested on the local server, switched off together with accounts.
+Switched on together with accounts.
 
 - School > teachers > classes > students. A teacher alone is a school with one person. Students open a link or type a 6-letter code.
 - An admin sees every class, invites and removes teachers. A teacher sees only the classes they teach. A class can have several teachers. No school sees another.
