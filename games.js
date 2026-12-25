@@ -34,6 +34,12 @@ window.Games = (() => {
     }
     return [...out.values()];
   }
+  // Word rain by level: only words of that level in the official list, new ones each round.
+  // The list is Simplified, so Traditional ones come from the passages of that level.
+  function levelWords({ level, trad }, n = 90) {
+    if (trad) return words({ level, trad }).filter(w => Lesson.known(w.k) == level);
+    return shuffle(HSK[level].split(' ')).slice(0, n).map(z => ({ z, k: z, p: Lesson.read(z), en: MEANINGS[z] || '', level })).filter(w => w.p);
+  }
   // One of each, and only what can be typed
   const usable = list => [...new Map((list || []).filter(w => w && HAN.test(w.z) && Array.isArray(w.p)).map(w => [w.z, { ...w, k: w.k || w.z }])).values()];
 
@@ -190,7 +196,7 @@ window.Games = (() => {
     function tick() {
       s.ms = s.clock;
       if (hold) { if (s.clock < hold) return; hold = 0; flow(true); }
-      for (const d of drops) if (!d.help && d.w.level == 1 && at(d) > .4) { d.help = true; mark(); }       // beginners: the pinyin comes to help on the way down
+      for (const d of drops) if (!d.help && at(d) > (d.w.level == 1 ? .4 : d.w.level ? .6 : 1)) { d.help = true; mark(); }       // the pinyin comes to help on the way down, for beginners sooner
       const down = drops.find(d => at(d) >= 1);
       if (down) return land(down);
       if (drops.some(d => Math.abs((d.run?.currentTime || 0) - (s.clock - d.since)) > 150)) flow(true);        // the browser was held up
@@ -425,5 +431,5 @@ window.Games = (() => {
     return { stop: g.stop, quit: g.quit };
   }
 
-  return { list, words, questions, start: (name, opt) => (name == 'pick' ? pick : rain)(opt) };
+  return { list, words, levelWords, goal: GOAL, questions, start: (name, opt) => (name == 'pick' ? pick : rain)(opt) };
 })();

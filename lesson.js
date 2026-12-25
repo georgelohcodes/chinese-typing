@@ -437,6 +437,6 @@
     return [kept.join('')].filter(l => l);
   }
 
-  const api = { fromLines, clean, make, known, simple, split };
+  const api = { fromLines, clean, make, known, simple, split, read: sayWord };
   if (node) module.exports = api; else if (root.HSK && 'pinyinPro' in root) root.Lesson = api;      // without its lists it can do nothing
 })(this);
