@@ -63,7 +63,7 @@ test('Traditional text becomes Simplified, with the right readings', () => {
   assert.strictEqual(p.p.join(' ').includes('zhù míng'), true);
   assert.strictEqual(p.p[[...p.s].lastIndexOf('着')], 'zhe');
   assert.strictEqual(p.level, L.make(p.s)[0].level);
-  assert.strictEqual(p.p[[...p.s].indexOf('发')], 'fà');      // 髮, not 發
+  assert.strictEqual(make('衣服乾了。')[0].p[2], 'gān');      // 乾, not 幹
   assert.strictEqual(make('我們去學校。', '學校')[0].title, '学校');
   assert.strictEqual(len(T2S[0]), len(T2S[1]));
   assert.strictEqual(L.simple('甚麼計畫？反覆練習。瞭解，藉口'), '什么计划？反复练习。了解，借口');
