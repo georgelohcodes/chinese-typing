@@ -108,12 +108,15 @@ window.Account = (() => {
   // At each start: what the account says, and this browser's address, which can change. A student who has moved keeps their hour.
   async function check() {
     const r = good(await ask('/rest/v1/reminders?select=at,zone,mail', { method: 'GET' }))[0] || null, now = r && { at: r.at.slice(0, 5), mail: r.mail, zone: r.zone };
-    write(ME, { ...me(), remind: now }); app.changed(); if (!now) return;
+    write(ME, { ...me(), remind: now }); await groups(); app.changed(); if (!now) return;
     if (way() == 'push' && Notification.permission == 'granted') await subscribe();
     if (now.zone != ZONE()) await remind0(now);
   }
   const remind0 = async r => { await rpc('set_reminder', { at: r.at, zone: ZONE(), mail: r.mail }); write(ME, { ...me(), remind: { ...r, zone: ZONE() } }); };
   async function dropDevice() { try { const w = await navigator.serviceWorker.getRegistration(), s = w && await w.pushManager.getSubscription(); if (s) { const { endpoint } = s; await s.unsubscribe(); await rpc('drop_device', { endpoint }); } } catch {} }
+
+  // The classes this student is in
+  async function groups() { const list = await rpc('my_groups'); write(ME, { ...me(), groups: list }); return list; }
 
   // ---------- signing in and out
   async function code(email) { const r = await call('/auth/v1/otp', { body: { email, create_user: true } }); return r.ok ? '' : r.status == 429 ? 'wait' : r.status == 400 || r.status == 422 ? 'email' : 'server'; }
@@ -140,5 +143,5 @@ window.Account = (() => {
     document.addEventListener('visibilitychange', () => { if (!me() || me().out) return; if (document.hidden) { if (timer) save(); } else if (Date.now() - last > 60000) save(); });
     addEventListener('storage', e => { if (e.key == ME) { if (!me()) clearTimeout(timer); app.changed(); } });
   }
-  return { start, touch, save, code, enter, leave, erase, remind, noReminder, way, stop, get me() { return me(); }, get state() { return me() ? state : ''; } };
+  return { rpc, groups, start, touch, save, code, enter, leave, erase, remind, noReminder, way, stop, get me() { return me(); }, get state() { return me() ? state : ''; } };
 })();

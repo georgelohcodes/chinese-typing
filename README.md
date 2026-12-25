@@ -49,7 +49,7 @@ Built and tested on a local copy of the server, not yet online. A student signs 
 Needs Docker. No account, no cost, and no mail leaves the computer.
 
 1. `npm run server` starts it. The first time it downloads about 2 GB. It prints a line for `config.js` and the address of the pretend mailbox.
-2. `node test/account-server.js` and `node test/account.js` test it. Without the server they are skipped.
+2. `node test/all.js account school` tests it. Without the server they are skipped.
 3. To click through it: put the printed line into `config.js`, open the site from a local web server, and take the code from the mailbox. Do not commit that line.
 4. `npm run server -- stop` stops it.
 
@@ -66,6 +66,18 @@ These steps have not been run yet.
 7. Test with a real iPhone, a real Android phone and a real mailbox.
 
 Before students use it: a privacy page with your name and address, and a decision about children. Now a student who may be under 13 cannot make an account and practises without one. Some countries set a higher age.
+
+## Schools and teachers
+
+Built and tested on the local server, switched off together with accounts.
+
+- School > teachers > classes > students. A teacher alone is a school with one person. Students open a link or type a 6-letter code.
+- An admin sees every class, invites and removes teachers. A teacher sees only the classes they teach. A class can have several teachers. No school sees another.
+- Teachers see the student's name in the class, points, days, results and missed words. Never the email address or own texts. A student can leave at any time.
+- Selling: each school has `seats` (students) and `until` (last paid day). A new school gets 30 free seats. After the paid time 30 counts again: nobody is thrown out, but no new student can join a school above it.
+- There is no payment page. After an invoice is paid, set it in the SQL editor: `update schools set seats = 500, until = '2027-12-31' where id = '...';`
+
+Rules: `supabase/migrations/20261226000000_schools.sql`. Tests: `test/school-server.js` (who sees what), `test/school.js` (the screens).
 
 ## Change the content
 
