@@ -57,6 +57,15 @@ const CHECKS = {
     const name = id => p.evaluate(id => PASSAGES.find(p => p.id == id).title, id);
     await set(false); let t = await home(); eq.ok(t.includes(await name('1-4')) && /Once more/.test(t), t); t = await home(); eq.ok(t.includes(await name('1-4')), 'opened, not done: still next, ' + t); await set(true); t = await home(); eq.ok(t.includes(await name('2-1')) && !/Once more/.test(t), t);
   },
+  'missed words: a button above them shows the pinyin, and remembers': async ({ p, on }) => {
+    const put = more => p.evaluate(more => { const d = '2026-01-01', words = Object.fromEntries([['学校', 'xué xiào'], ['朋友', 'péng you']].map(([z, y]) => [z, { p: y.split(' '), n: 0, due: d }])); localStorage['hanzi-typing-v1'] = JSON.stringify({ ...JSON.parse(localStorage['hanzi-typing-v1'] || '{}'), met: true, words, ...more }); }, more);
+    const open = async m => { await p.reload(); await p.waitForFunction(() => window.Games && window.Lesson); if (await p.isVisible('#back')) await p.click('#back'); await p.click('[data-area=book]'); await p.waitForTimeout(150); if (await p.isVisible('#choose')) await p.click(`[data-mode=${m}]`); await on('work'); };
+    const py = () => p.evaluate(() => getComputedStyle(document.querySelector('#sheet .c i')).visibility == 'visible');
+    await put({ mode: 'speak' }); await open('speak'); eq.equal(await py(), false); eq.equal(await p.textContent('#peek'), 'Show pinyin'); await p.click('#peek'); eq.equal(await py(), true); eq.equal(await p.textContent('#peek'), 'Hide pinyin');
+    await put({}); await open('speak'); eq.equal(await py(), true, 'remembered'); eq.equal(await p.evaluate(() => JSON.parse(localStorage['hanzi-typing-v1']).pinyin), false, 'other texts stay as they were');
+    await put({ mode: 'type' }); await open('type'); eq.equal(await py(), true); eq.equal(await p.isVisible('#peek'), false, 'pinyin is the question here');
+    await p.click('#back'); await on('home'); await p.click('[data-id="1-2"]'); if (await p.isVisible('#choose')) await p.click('[data-mode=type]'); await on('work'); eq.equal(await p.isVisible('#peek'), false); eq.equal(await py(), false);
+  },
   'half done: a reload goes on, home says Continue': async ({ p, on }) => {
     await p.click('#go'); await p.click('[data-mode=type]'); await p.focus('#box'); await p.keyboard.insertText(await p.textContent('#sheet .now b')); await p.waitForTimeout(80); const n = await p.locator('#sheet .done').count(); eq.ok(n);
     await p.reload(); await on('work'); eq.equal(await p.locator('#sheet .done').count(), n); await p.click('#back'); await on('home'); eq.equal(await p.locator('#go .cta').textContent(), 'Continue');

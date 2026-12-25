@@ -58,7 +58,7 @@ function tidy(o) {
   o = isObj(o) ? o : {};
   return {
     id: typeof o.id == 'string' ? o.id : '1-1', ex: ORDER.includes(o.ex) ? o.ex : 'copy', size: [0, 1, 2].includes(o.size) ? o.size : 0,
-    letters: !!o.letters, pinyin: !!o.pinyin, aloud: !!o.aloud, sound: o.sound !== false,
+    letters: !!o.letters, pinyin: !!o.pinyin, peek: typeof o.peek == 'boolean' ? o.peek : null, aloud: !!o.aloud, sound: o.sound !== false,
     mode: ['speak', 'both'].includes(o.mode) ? o.mode : 'type', words: Progress.cleanWords(o.words),
     best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), run: isObj(o.run) ? o.run : null, game: Progress.clean(o.game),
     later: !!o.later,                               // does not want an account now
@@ -90,6 +90,7 @@ let typer, only = null, round = 0, cells = [], composing = false, taken = 0, las
 let row = 0, longest = 0;                                              // characters right in a row, also from one exercise to the next
 const mode = () => window.Speech && Speech.can && window.pinyinPro ? st.mode : 'type';       // type, speak, or both: read a sentence, then type it
 const onlyCopy = () => st.letters || mode() != 'type';                 // a hidden character cannot be read aloud
+const pinyinOn = () => kind == 'page' || st.peek == null ? st.pinyin : st.peek;
 const exercise = () => onlyCopy() || kind == 'drill' ? 'copy' : kind == 'book' ? 'recall' : st.ex;
 const now = () => performance.now();
 const elapsed = () => ms + (since ? now() - since : 0);
@@ -161,7 +162,9 @@ function menus() {
   $('need').hidden = !st.letters || !page || mode() != 'type';
   $('work').dataset.mode = mode();
   document.documentElement.dataset.size = st.size;
-  $('sheet').className = st.pinyin ? 'py' : '';
+  // Missed words: try first, then look. The button stands above the words and remembers its own answer
+  const asks = !page && ex != 'recall'; $('pinyin').hidden = !page; $('pinyin').closest('.opt').hidden = !page && $('aloud').hidden; $('peek').hidden = !asks; $('peek').textContent = pinyinOn() ? 'Hide pinyin' : 'Show pinyin';
+  $('sheet').className = pinyinOn() ? 'py' : '';
 }
 // ---------- the top of the home screen: one line about the student's days, one big button, at most one small one
 const daysAway = (days, today) => { const last = Object.keys(days).sort().pop(); return last ? Math.round((new Date(today + 'T12:00') - new Date(last + 'T12:00')) / 864e5) : 0; };
@@ -333,7 +336,7 @@ function paint() {
   cells.forEach((c, i) => {
     if (c.className == 'br') return;
     const typed = !only || only[i], han = HAN.test(text.chars[i]);
-    c.className = 'c' + (typed && han && i < typer.pos ? ' done' : '') + (typer.misses[i] ? ' miss' : '') + (i == typer.pos ? ' now' : '') + (typer.hints[i] ? ' show' : '') + (i >= typer.pos && read.has(i) ? ' read' : '') + (only ? typed && han ? ' hole' : ' given' : '');
+    c.className = 'c' + (typed && han && i < typer.pos ? ' done' : '') + (typer.misses[i] ? ' miss' : '') + (i == typer.pos ? ' now' : '') + (typer.hints[i] || typer.misses[i] && kind != 'page' ? ' show' : '') + (i >= typer.pos && read.has(i) ? ' read' : '') + (only ? typed && han ? ' hole' : ' given' : '');
   });
   const left = order.filter(i => i >= typer.pos).length;
   $('box').classList.toggle('wrong', typer.state == 'wrong');
@@ -1007,7 +1010,7 @@ async function loadCopy(file) {
 // ---------- account and reminders (account.js). The screens ask one thing at a time, so that they work with speech input too
 const YOUNG = 'hanzi-typing-young', young = () => { try { return !!localStorage.getItem(YOUNG); } catch { return false; } };
 const jsonOf = o => JSON.parse(JSON.stringify(o).replace(/\\u0000|\\ud[89a-f][\da-f]{2}/gi, ''));      // characters that a database refuses
-const share = () => jsonOf({ game: st.game, words: st.words, book: st.book, best: st.best, top: st.top, set: { id: st.id, ex: st.ex, letters: st.letters, pinyin: st.pinyin, aloud: st.aloud, met: st.met, from: st.from }, pages: bare() });
+const share = () => jsonOf({ game: st.game, words: st.words, book: st.book, best: st.best, top: st.top, set: { id: st.id, ex: st.ex, letters: st.letters, pinyin: st.pinyin, peek: st.peek, aloud: st.aloud, met: st.met, from: st.from }, pages: bare() });
 // What the account has, after merging. In the middle of practice the open text and its settings stay as they are. letters: is this keyboard's matter
 function take(d, fresh) {
   const { id, ex, letters, pinyin, aloud, from } = st, at = ['home', 'me', 'account'].find(v => !$(v).hidden), next = tidy({ ...st, ...d, ...d.set }), old = [st, pages];
@@ -1329,6 +1332,7 @@ $('status').onclick = () => openArea('me');
 $('sound').onclick = () => { st.sound = Sound.on = !st.sound; save(); press($('sound'), st.sound); Sound.play('row'); };
 $('how').onclick = () => $('need').textContent = KEYBOARD;
 $('hanzi').onclick = () => setLetters(false); $('letters').onclick = () => setLetters(true);
+$('peek').onclick = () => { st.peek = !pinyinOn(); save(); menus(); focusBox(); };
 $('pinyin').onclick = () => { st.pinyin = !st.pinyin; save(); menus(); focusBox(); };
 $('aloud').onclick = () => { st.aloud = !st.aloud; save(); menus(); if (st.aloud) Sound.say('开始'); focusBox(); };
 $('options').onclick = () => { const open = $('opts').classList.toggle('open'); $('options').setAttribute('aria-expanded', open); };
