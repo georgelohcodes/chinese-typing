@@ -51,6 +51,12 @@ const CHECKS = {
     await p.click('#go'); await p.click('#unchoose'); await on('home'); await p.click('#go'); await p.goBack(); await on('home');
     await p.click('#go'); await p.click('[data-mode=type]'); await p.goBack(); await on('home'); await p.goForward(); await on('work');
   },
+  'a weak text comes again before the next level, a good level opens the next one': async ({ p, on }) => {
+    const set = good => p.evaluate(good => { let g = Progress.clean(null); for (let n = 1; n <= 10; n++) g = Progress.add(g, { kind: 'page', id: '1-' + n, ex: 0, total: 40, slips: n == 4 && !good ? 1 : 0, cpm: 30 }, Date.now() - 864e5 + n * 1000).state; localStorage['hanzi-typing-v1'] = JSON.stringify({ met: true, letters: true, pinyin: true, mode: 'type', id: '1-10', ex: 'copy', game: g }); }, good);
+    const home = async () => { await p.reload(); await p.waitForFunction(() => window.Games && window.Lesson); if (await p.isVisible('#back')) await p.click('#back'); await on('home'); return p.textContent('#go'); };
+    const name = id => p.evaluate(id => PASSAGES.find(p => p.id == id).title, id);
+    await set(false); let t = await home(); eq.ok(t.includes(await name('1-4')) && /Once more/.test(t), t); t = await home(); eq.ok(t.includes(await name('1-4')), 'opened, not done: still next, ' + t); await set(true); t = await home(); eq.ok(t.includes(await name('2-1')) && !/Once more/.test(t), t);
+  },
   'half done: a reload goes on, home says Continue': async ({ p, on }) => {
     await p.click('#go'); await p.click('[data-mode=type]'); await p.focus('#box'); await p.keyboard.insertText(await p.textContent('#sheet .now b')); await p.waitForTimeout(80); const n = await p.locator('#sheet .done').count(); eq.ok(n);
     await p.reload(); await on('work'); eq.equal(await p.locator('#sheet .done').count(), n); await p.click('#back'); await on('home'); eq.equal(await p.locator('#go .cta').textContent(), 'Continue');

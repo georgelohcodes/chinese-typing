@@ -41,7 +41,8 @@ exports.Person = class Person {
   rpc(f, b) { return this.A.rpc(f, b); }
   // Does this person practise today? With no reminder or homework in mind
   comes(day, wd) { if (day < this.first || this.gone || day > (this.k.until ?? 1e9)) return false; const age = day - this.first; return age == 0 || this.R() < Math.min(.98, this.k.come[wd] * this.eager * this.k.fade ** (age / 7)); }
-  next() { const G = this.d.st.game, list = PASSAGES.filter(p => p.level == this.level), n = p => (G.stars[p.id] || [0, 0, 0]); let p = list.find(p => !n(p).every(Boolean)); if (!p) { if (this.level < 7) { this.level++; return this.next(); } p = this.any(list); } return { id: p.id, ex: this.k.err > .18 && this.R() < .5 ? 0 : Math.max(0, n(p).indexOf(0)) }; }
+  // The app's own rule: finish the text, then the next one, weak texts again before the next level
+  next() { const G = this.d.st.game, n = p => G.stars[p.id] || [0, 0, 0], now = PASSAGES.find(p => p.id == this.at), p = now && !n(now).every(Boolean) ? now : Progress.nextText(PASSAGES, G, { id: this.at, level: this.level }) || this.any(PASSAGES.filter(p => p.level == this.level)); this.at = p.id; this.level = p.level; return { id: p.id, ex: this.k.err > .18 && this.R() < .5 ? 0 : n(p).indexOf(Math.min(...n(p))) }; }
   // One exercise from beginning to end, saved as finish() in app.js does it
   type({ id, ex, words, kind = 'page', own = false }) {
     const now = this.W.now(), st = this.d.st, w = words || WORDS[id], bad = new Set, all = kind == 'words' ? w.all.concat(w.all) : ex == 1 ? w.all.filter((_, i) => i % 3 == this.done % 3) : w.all;

@@ -3,11 +3,11 @@
 (function (root) {
   const GOAL = 100;                       // points a day
   const LOG = 200;                        // finished exercises kept for the charts
-  // The ranks of the old imperial exams. from: points needed.
+  // The ranks of the old imperial exams. from: points needed. The last one takes a daily student about a year.
   const RANKS = [
     [0, '童生', 'tóngshēng', 'Beginner'], [200, '秀才', 'xiùcai', 'County scholar'], [800, '举人', 'jǔrén', 'Provincial scholar'],
-    [2000, '贡士', 'gòngshì', 'Capital scholar'], [4000, '进士', 'jìnshì', 'Palace scholar'], [8000, '探花', 'tànhuā', 'Third in the palace exam'],
-    [14000, '榜眼', 'bǎngyǎn', 'Second in the palace exam'], [22000, '状元', 'zhuàngyuan', 'First in the palace exam']
+    [2000, '贡士', 'gòngshì', 'Capital scholar'], [5000, '进士', 'jìnshì', 'Palace scholar'], [20000, '探花', 'tànhuā', 'Third in the palace exam'],
+    [50000, '榜眼', 'bǎngyǎn', 'Second in the palace exam'], [120000, '状元', 'zhuàngyuan', 'First in the palace exam']
   ].map(([from, zh, py, en]) => ({ from, zh, py, en }));
   // Seals to collect. Each is a number the student has reached (see facts) and the number needed.
   const SEALS = [
@@ -114,6 +114,24 @@
     return { ...RANKS[i], n: i, next, left: next ? next.from - points : 0, part: next ? (points - RANKS[i].from) / (next.from - RANKS[i].from) : 1 };
   }
 
+  // Is a text practised enough to go on? copy: this student only copies or reads aloud, so only the first exercise counts.
+  // Five stars or three tries; with all three exercises 12 of 15 stars or five tries. The tries are there so that nobody gets stuck.
+  function firm(g, id, copy) {
+    const s = g.stars[id] || [0, 0, 0], tries = g.log.filter(x => x.id === id && (!copy || x.ex === 0)).length;
+    return copy ? s[0] === 5 || s[0] > 0 && tries > 2 : s.every(Boolean) && (s[0] + s[1] + s[2] > 11 || tries > 4);
+  }
+  // The text after this one: a new one of the level, then its weak ones again (fewest stars, then longest ago), only then the next level.
+  // null: nothing left from this level on
+  function nextText(list, g, { id = '', level, copy = false }) {
+    const at = list.findIndex(p => p.id === id), sum = p => (g.stars[p.id] || [0]).slice(0, copy ? 1 : 3).reduce((a, b) => a + b, 0), last = p => g.log.reduce((t, x) => x.id === p.id ? x.t : t, 0);
+    for (const l of [...new Set(list.map(p => p.level))].filter(l => l >= level).sort((a, b) => a - b)) {
+      const here = list.filter(p => p.level === l && p.id !== id), fresh = here.filter(p => !(g.stars[p.id] || [0])[0]);
+      const p = fresh.find(p => list.indexOf(p) > at) || fresh[0] || here.filter(p => !firm(g, p.id, copy)).sort((a, b) => sum(a) - sum(b) || last(a) - last(b))[0];
+      if (p) return p;
+    }
+    return null;
+  }
+
   // One finished exercise or game.
   // e: { kind: 'page' | 'words' | 'rain' | 'pick', id, ex: 0-2, own, total, slips, run, right, fixed }
   // Returns the new state and what was won: points by reason, stars, new seals, new rank.
@@ -189,6 +207,6 @@
     return all.sort((a, b) => b.part - a.part)[0] || null;
   }
 
-  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, add, facts, goalDays, next, trend, learn, due, cleanWords };
+  const api = { RANKS, SEALS, IDIOMS, clean, day, before, stars, toNext, streak, rank, firm, nextText, add, facts, goalDays, next, trend, learn, due, cleanWords };
   if (typeof module !== 'undefined') module.exports = api; else root.Progress = api;
 })(this);

@@ -183,7 +183,7 @@ function today1() {
   else if (warm) hero({ textContent: 'Warm up' }, words + ' you have met before', review, 'Start');
   else if (next) {
     const ex = exFor(next), on = st.run && st.run.id == next.id;
-    hero(zh(next.title), next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : ''), () => { if (!on) st.ex = ex; practise(next.id); }, on ? 'Continue' : 'Start');
+    hero(zh(next.title), (next.level != level ? `HSK ${levelName(next.level)}. ` : '') + next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : '') + (!on && starsOf(next.id)[ORDER.indexOf(ex)] ? '. Once more' : ''), () => { if (!on) st.ex = ex; practise(next.id); }, on ? 'Continue' : 'Start');
   } else hero({ textContent: 'You have every star' }, 'Now a page from your own book', addPage, 'Add a page');
   $('warm').hidden = warm && !work.length || due < 5; $('warm').textContent = 'Review ' + words; $('warm').onclick = review;
   // An iPhone: Safari can delete what a site has saved after a week without a visit, an app on the home screen has its own count
@@ -220,11 +220,14 @@ function handIn(ex, a) {
 // The exercise to do next with a passage: the first without a star, else the one with the fewest
 const exFor = p => { const n = starsOf(p.id); if (st.run && st.run.id == p.id && ORDER.includes(st.run.ex)) return st.run.ex; return onlyCopy() ? 'copy' : ORDER[n.indexOf(Math.min(...n))]; };
 const full = p => onlyCopy() ? starsOf(p.id)[0] > 4 : sum(starsOf(p.id)) > 14;
-// The passage behind the big button: the one the student is in, else the next one of this level without a star, else one that can still get stars
+// The passage after this one, see nextText. When all is done: one that can still get stars, near this level
+const following = (id, l) => Progress.nextText(PASSAGES, st.game, { id, level: l, copy: onlyCopy() }) || [...PASSAGES].sort((a, b) => (b.level >= l) - (a.level >= l) || (a.level < l ? b.level - a.level : 0)).find(p => p.id != id && !full(p));
+// A weak text that was opened again but not done yet
+const weakOpen = id => !Progress.firm(st.game, id, onlyCopy()) && (st.game.log.at(-1) || {}).id != id;
+// The passage behind the big button: the one the student is in, else the one after it
 function nextUp() {
-  if (P && !P.own && P.level == level && (st.run && st.run.id == P.id || !full(P) && starsOf(P.id).includes(0) && !onlyCopy() || !starsOf(P.id)[0])) return P;
-  const list = PASSAGES.filter(p => p.level == level);
-  return list.find(p => !starsOf(p.id)[0]) || list.filter(p => !full(p)).sort((a, b) => sum(starsOf(a.id)) - sum(starsOf(b.id)))[0] || PASSAGES.find(p => p.level > level && !full(p)) || PASSAGES.find(p => !full(p));
+  if (P && !P.own && P.level == level && (st.run && st.run.id == P.id || !full(P) && starsOf(P.id).includes(0) && !onlyCopy() || !starsOf(P.id)[0] || weakOpen(P.id))) return P;
+  return following(P && !P.own && P.level == level ? P.id : '', level) || PASSAGES.find(p => !full(p));
 }
 // The very first visit: one question that finds the level. No account, no form.
 const FIRSTS = [['1', '我是学生，我在学中文。'], ['3', '以前我不会做饭，每天都在外面吃。'], ['5', '很多人害怕失败，因此宁可不开始，也不愿意冒险。'], ['7', '每当截止日期逼近，我就会不由自主地收拾起书桌来。']];
@@ -644,7 +647,7 @@ function finish() {
   const again = kind == 'drill' && area != 'book' && starsOf(P.id)[onlyCopy() ? 0 : ORDER.indexOf(st.ex)] < 5, up = again ? st.ex : page && !onlyCopy() ? ORDER.slice(ORDER.indexOf(ex) + 1).find(k => (starsOf(P.id)[ORDER.indexOf(k)] || 0) < 5) : null;
   $('drill').hidden = !ix.length; $('retry').hidden = kind == 'book'; $('result').hidden = !page; $('result').textContent = SEND + ' result'; $('race').hidden = !(page && ex == 'copy' && mode() == 'type' && st.best[P.id]);
   $('up').hidden = !up; $('up').textContent = again ? 'Now the whole text again' : up == 'gaps' ? 'Now fill the gaps' : 'Now type from pinyin'; $('up').dataset.ex = up || '';
-  $('next').textContent = area == 'book' ? left ? 'More words' : (find(st.id) || {}).own ? 'Back to my pages' : 'Back to passages' : !P.own ? 'Next passage' : nextId() ? 'Next page' : 'Add a page';
+  $('next').textContent = area == 'book' ? left ? 'More words' : (find(st.id) || {}).own ? 'Back to my pages' : 'Back to passages' : !P.own ? ((q, k) => q && q.level > P.level ? `Go to HSK ${levelName(q.level)}` : q && starsOf(q.id)[k(q)] ? 'Repeat a passage' : 'Next passage')(following(P.id, P.level), q => ORDER.indexOf(exFor(q))) : nextId() ? 'Next page' : 'Add a page';
   $('race').textContent = race ? 'Race again' : 'Race your best';
   const main = race && !record ? 'race' : !$('drill').hidden && kind != 'drill' ? 'drill' : up ? 'up' : 'next';
   for (const b of ['drill', 'up', 'next', 'race']) $(b).classList.toggle('main', b == main);
@@ -1215,12 +1218,14 @@ function readStudent(r, today) {
   return { id: r.student, name: String(r.name), points: g.points, week, sum: sum(week), away, last, log: g.log, right: ten.length ? Math.round(sum(ten.map(x => x.a)) / ten.length) : null, words: (Array.isArray(r.words) ? r.words : []).filter(w => typeof w == 'string' && HAN.test(w)) };
 }
 const ago = n => n < 0 ? 'Not started yet' : n == 0 ? 'Today' : n == 1 ? 'Yesterday' : n + ' days ago';
-const listOf = names => names.length > 4 ? names.slice(0, 3).join(', ') + ` and ${names.length - 3} more` : names.join(', ');
 async function showClass() {
   const c = classes.find(x => x.id == cls), box = $('tbody');
   let list, work, kids; try { [list, work, kids] = await Promise.all(['class_report', 'class_homework', 'class_cards'].map(f => Account.rpc(f, { class: c.id }))); } catch { if (c.id == cls) noAnswer(); return; }
   if (c.id != cls || refresh != showTeach) return;                       // another class was chosen meanwhile
-  const today = Progress.day(Date.now()), all = list.map(r => readStudent(r, today)), did = all.filter(s => !s.away).length, gone = all.filter(s => s.away > 2), fresh = all.filter(s => s.away < 0);
+  const today = Progress.day(Date.now()), all = list.map(r => readStudent(r, today)), did = all.filter(s => !s.away).length, rest = new Set(all);
+  // Who needs the teacher comes first. Each student stands in one group only
+  const take = (title, is, by) => { const l = [...rest].filter(is).sort(by); l.forEach(s => rest.delete(s)); return [title, l]; };
+  const groups = [take('Not started yet', s => s.away < 0), take('Not seen for 3 days or more', s => s.away > 2, (a, b) => b.away - a.away), take('Less than 85% right', s => s.right != null && s.right < 85, (a, b) => a.right - b.right), take('Doing well', () => true)].filter(g => g[1].length);
   const link = location.href.split('#')[0] + '#class=' + c.code, code = el('div', { className: 'code' }, el('div', {}, el('small', { textContent: 'Class code' }), el('b', { textContent: c.code })), el('button', { textContent: SEND + ' link for students', onclick: e => send(e.currentTarget, { title: c.name, url: link }) }));
   const row = s => {
     const sq = el('span', { className: 'week' }, ...s.week.map((p, i) => el('i', { className: (p ? 'on' : '') + (i == 6 ? ' today' : '') }))); sq.setAttribute('role', 'img'); sq.setAttribute('aria-label', `Practised on ${s.week.filter(Boolean).length} of the last 7 days`);
@@ -1232,9 +1237,9 @@ async function showClass() {
   };
   const count = {}; for (const s of all) for (const w of new Set(s.words)) count[w] = (count[w] || 0) + 1;
   const hard = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 12), open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
-  const rows = all.map(s => { const d = row(s); d.dataset.id = s.id; d.open = open.has(s.id); return d; });
-  box.replaceChildren(...(all.length ? [el('h2', { textContent: `${did} of ${all.length} practised today` }), ...(gone.length ? [el('p', { className: 'soft', textContent: `Not seen for 3 days or more: ${listOf(gone.map(s => s.name))}.` })] : []), ...(fresh.length ? [el('p', { className: 'soft', textContent: `Not started yet: ${listOf(fresh.map(s => s.name))}.` })] : [])] : [el('h2', { textContent: 'No students yet' }), el('p', { className: 'soft', textContent: 'Send the link, or write the code on the board. Students find “Join a class” under Progress. Children without an email address need student cards.' })]), code, ...homeworkPart(c, work, all),
-    ...(all.length ? [el('div', { id: 'pupils' }, ...rows)] : []), ...(hard.length ? [el('h2', { textContent: 'Words the class misses' }), wordChips(hard)] : []),
+  const rows = l => l.map(s => { const d = row(s); d.dataset.id = s.id; d.open = open.has(s.id); return d; });
+  box.replaceChildren(...(all.length ? [el('h2', { textContent: `${did} of ${all.length} practised today` })] : [el('h2', { textContent: 'No students yet' }), el('p', { className: 'soft', textContent: 'Send the link, or write the code on the board. Students find “Join a class” under Progress. Children without an email address need student cards.' })]), code, ...homeworkPart(c, work, all),
+    ...(all.length ? [el('div', { id: 'pupils' }, ...groups.flatMap(([title, l]) => [...(groups.length > 1 || l[0].away > 2 || l[0].away < 0 ? [el('h3', { textContent: `${title}: ${l.length}` })] : []), ...rows(l)]))] : []), ...(hard.length ? [el('h2', { textContent: 'Words the class misses' }), wordChips(hard)] : []),
 el('div', { className: 'row foot' }, ...(all.length ? [btn('Save as a table', () => saveTable(c, all, today, work))] : []), btn('Make student cards', () => makeCards(c)), btn('Teachers', () => tryDo('', () => classTeachers(c))), btn('Delete this class', () => tryDo(kids.length ? `Delete “${c.name}”? ${plural(kids.length, 'student card')} and all their progress are deleted too.` : `Delete “${c.name}”? The students keep their progress.`, async () => { await Account.rpc('end_class', { class: c.id }); cls = ''; await openTeach(); }), 'plain')));
 }
 const wordChips = list => el('div', { className: 'chips' }, ...list.map(([w, n]) => el('span', {}, el('b', zh(w)), meaning(w) ? ' ' + meaning(w).split(';')[0] : '', n ? el('small', { textContent: ' ' + plural(n, 'student') }) : '')));
@@ -1319,6 +1324,7 @@ $('drill').onclick = () => { const w = text.words, some = [...new Set(weak().map
 $('up').onclick = () => setExercise($('up').dataset.ex);
 $('next').onclick = () => {
   if (area == 'book') { if (!toReview().length) return leaveWork(); openBook(); }
+  else if (!P.own) { const q = following(P.id, P.level) || find(nextId()); st.ex = exFor(q); load(q.id); }
   else if (nextId()) load(nextId());
   else return addPage();
   focusBox();
@@ -1390,8 +1396,9 @@ function moveOn() {
   const at = PASSAGES.findIndex(p => p.id == st.id), had = starsOf(st.id), k = onlyCopy() ? -1 : had.indexOf(0);
   if (at < 0 || st.run && st.run.id == st.id || st.game.days[Progress.day(Date.now())] || !had[onlyCopy() ? 0 : ORDER.indexOf(st.ex)]) return;
   if (k >= 0) return st.ex = ORDER[k];
-  const p = PASSAGES.slice(at).find(p => !starsOf(p.id)[0]);      // never back down to an easier level
-  if (p) { st.id = p.id; st.ex = 'copy'; }
+  if (weakOpen(st.id)) return st.ex = exFor(PASSAGES[at]);
+  const p = Progress.nextText(PASSAGES, st.game, { id: st.id, level: PASSAGES[at].level, copy: onlyCopy() });      // never back down to an easier level
+  if (p) { st.id = p.id; st.ex = exFor(p); }
 }
 const work = placed();                             // asked now: the waiting screen clears it
 function boot() {

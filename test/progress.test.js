@@ -166,3 +166,11 @@ test('the log keeps finished pages for the charts, and the trend compares new wi
   eq.equal(add(g, { kind: 'words', total: 5, slips: 0 }).state.log.length, 200); eq.deepEqual(clean({ log: [null, 3, { id: 4 }, { id: '1-1', t: 5, ex: 9 }] }).log, []);
   const { trend } = require('../progress.js'); eq.equal(trend([80]), null); eq.deepEqual(trend([80, 90]), { now: 90, before: 80, k: 1 }); eq.deepEqual(trend([1, 60, 60, 60, 60, 60, 90, 90, 90, 90, 90]), { now: 90, before: 60, k: 5 });
 });
+test('the next text: new ones, then weak ones again, only then the next level', () => {
+  const { firm, nextText } = P, list = [['1-1', 1], ['1-2', 1], ['1-3', 1], ['2-1', 2], ['2-2', 2]].map(([id, level]) => ({ id, level })); let g = clean({}), t = 1e12;
+  const did = (id, slips, ex = 0) => { g = add(g, { kind: 'page', id, ex, total: 40, slips, cpm: 30 }, t += 60000).state; }, to = (id, level = 1, copy = true) => nextText(list, g, { id, level, copy })?.id;
+  eq.equal(to(''), '1-1'); did('1-1', 1); eq.equal(to('1-1'), '1-2'); did('1-3', 0); eq.equal(to('1-3'), '1-2', 'a text that was left out comes first'); did('1-2', 5);
+  eq.equal(to('1-3'), '1-2', 'the weakest first'); eq.equal(to('1-2'), '1-1'); did('1-1', 1); eq.equal(to('1-1'), '1-2'); did('1-2', 5); did('1-1', 1); eq.ok(firm(g, '1-1', true), 'three tries are enough'); eq.ok(!firm(g, '1-1', false)); eq.equal(to('1-1'), '1-2'); did('1-2', 5);
+  eq.equal(to('1-2'), '2-1', 'nobody gets stuck'); eq.equal(to('', 2), '2-1'); did('2-1', 0); did('2-2', 0); eq.equal(to('2-2'), undefined); eq.equal(to('2-2', 1, false), '1-2', 'who types characters does all three exercises');
+  for (const ex of [1, 2]) did('1-3', 1, ex); eq.ok(firm(g, '1-3', false));
+});

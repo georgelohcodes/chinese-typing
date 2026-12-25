@@ -37,7 +37,7 @@ function missed(n) {
 const LONG = '第三课课文朗读和生词练习第二部分请同学们回家以后认真复习吧', TALK = '今天下午，妈妈带我去超市买东西。\n超市里的人很多，我们买了苹果、牛奶和面包。\nA：你想喝什么？\nB：我想喝茶。';
 const SEALS = ['open', 'full', 'row', 'three', 'hundred', 'thousand', 'tenthousand', 'days3', 'days7', 'days30', 'fix', 'own', 'rain', 'pick', 'stars', 'all'];
 const some = { id: '1-2', game: { points: 640, chars: 812, done: 22, full: 3, run: 61, days: days(19), stars: { '1-1': [5, 4, 3], '1-2': [4, 0, 0], '2-1': [5, 5, 5] }, seals: { open: 1, full: 1, row: 1, hundred: 1, three: 1 } }, best: { '1-1': 34 }, book: missed(3) };
-const most = { id: '6-10', game: { points: 22000, chars: 123456, done: 1480, full: 600, run: 1204, streak: 128, days: days(150), stars: Object.fromEntries(PASSAGES.map(p => [p.id, [5, 5, 5]])), seals: Object.fromEntries(SEALS.map(s => [s, 1])) }, best: { '1-1': 134, '6-10': 118 }, book: missed(120), top: { rain: 30, pick: 20 } };
+const most = { id: '6-10', game: { points: 120000, chars: 123456, done: 1480, full: 600, run: 1204, streak: 128, days: days(150), stars: Object.fromEntries(PASSAGES.map(p => [p.id, [5, 5, 5]])), seals: Object.fromEntries(SEALS.map(s => [s, 1])) }, best: { '1-1': 134, '6-10': 118 }, book: missed(120), top: { rain: 30, pick: 20 } };
 const pages = (n, title) => [...Array(n)].map((_, i) => ({ id: 'my' + (100 + i), title: i ? '第' + (i + 1) + '课' : title, text: TALK, n: 1 }));
 const photo = path.join(root, 'test/photos/made-dialogue.jpg');
 
