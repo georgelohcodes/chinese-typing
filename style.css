@@ -247,3 +247,4 @@ body:not(.focus):not(.playing){padding-bottom:calc(68px + env(safe-area-inset-bo
 @media(min-width:701px){.lines>button{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.5fr)}.lines>div{grid-template-columns:minmax(0,1.3fr) minmax(0,2.4fr) minmax(0,.7fr) minmax(0,1.6fr)}}
 #toprivacy,#tbody .plain,#groups .plain{display:inline-block;min-height:44px;min-width:44px;padding:10px 4px;margin-left:-4px}
 #tbody .last{display:block;margin-top:34px}#toprivacy{margin-left:0}
+#miclog{position:fixed;inset:0 0 auto;z-index:20;pointer-events:none;opacity:.85;display:flex;gap:10px;align-items:start;padding:6px 10px;background:#111;color:#fff}#miclog pre{flex:1;margin:0;font:12px/1.35 monospace;white-space:pre-wrap}#miclog button{pointer-events:auto;min-height:44px;color:#111;background:#fff}
