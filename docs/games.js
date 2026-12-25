@@ -19,25 +19,22 @@ window.Games = (() => {
 
   // ---------- words of the built-in passages
   function tokens(P) {
-    const s = [...P.s], t = [...P.t], out = [];
+    const s = [...P.s], out = [];
     for (let i = 0, j; i < s.length; i = j) {
       for (j = i + 1; j < s.length && P.w[j] === P.w[i]; j++);
-      if (HAN.test(s[i])) out.push({ k: s.slice(i, j).join(''), t: t.slice(i, j).join(''), p: P.p.slice(i, j), at: i, end: j, P });
+      if (HAN.test(s[i])) out.push({ k: s.slice(i, j).join(''), p: P.p.slice(i, j), at: i, end: j, P });
     }
     return out;
   }
-  function words({ level, trad }) {
+  function words({ level }) {
     const out = new Map();
     for (const P of PASSAGES) if (P.level == level) for (const w of tokens(P)) {
-      const z = trad ? w.t : w.k;
-      if (!out.has(z)) out.set(z, { z, k: w.k, p: w.p, en: meaning(w), level: P.level });
+      if (!out.has(w.k)) out.set(w.k, { z: w.k, k: w.k, p: w.p, en: meaning(w), level: P.level });
     }
     return [...out.values()];
   }
   // Word rain by level: only words of that level in the official list, new ones each round.
-  // The list is Simplified, so Traditional ones come from the passages of that level.
-  function levelWords({ level, trad }, n = 90) {
-    if (trad) return words({ level, trad }).filter(w => Lesson.known(w.k) == level);
+  function levelWords({ level }, n = 90) {
     return shuffle(HSK[level].split(' ')).slice(0, n).map(z => ({ z, k: z, p: Lesson.read(z), en: MEANINGS[z] || '', level })).filter(w => w.p);
   }
   // One of each, and only what can be typed
@@ -132,10 +129,10 @@ window.Games = (() => {
     let composing = false, typing = '', raw = '', kept = '', asked = false, waiting = false, told = false;
     const g = stage('rain', opt, { tick, layout, flow, typing: true }), { s, mid, on, later } = g;
     const lives = el('span', 'g-lives', ...[...Array(LIVES)].map(() => el('i'))), count = el('span', 'g-count'), row = el('span', 'g-row'), last = el('span', 'g-last');
-    lives.setAttribute('role', 'img'); g.top.append(lives, count, row, last); last.lang = opt.trad ? 'zh-Hant' : 'zh-Hans';
+    lives.setAttribute('role', 'img'); g.top.append(lives, count, row, last); last.lang = 'zh-Hans';
     const sky = el('div', 'g-sky'), fell = el('p', 'g-fell'), field = el('input', 'g-field'), swap = el('button', '', 'type pinyin letters');
     const tip = el('p', 'g-tip', 'These are letters, not characters. Turn on your Chinese keyboard, or ', swap);
-    fell.hidden = tip.hidden = true; swap.type = 'button'; sky.lang = opt.trad ? 'zh-Hant' : 'zh-Hans';
+    fell.hidden = tip.hidden = true; swap.type = 'button'; sky.lang = 'zh-Hans';
     Object.assign(field, { type: 'text', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go' });
     for (const [k, v] of [['autocorrect', 'off'], ['autocapitalize', 'off'], ['aria-label', 'Type the falling words']]) field.setAttribute(k, v);
     mid.prepend(sky, fell); mid.after(el('div', 'g-type', tip, field));
@@ -214,7 +211,7 @@ window.Games = (() => {
       if (s.row > 2) d.node.append(el('em', d.from * (H - d.high) < 30 ? 'g-under' : '', s.row + ' in a row'));
       last.replaceChildren(el('b', '', d.w.z), ` ${d.w.p.join('')} ${meaning(d.w)}`);
       paint(); bump(count);
-      if (s.right >= GOAL) { mid.append(el('div', 'g-won', opt.trad ? '雨過天晴' : '雨过天晴')); g.end(1300); }
+      if (s.right >= GOAL) { mid.append(el('div', 'g-won', '雨过天晴')); g.end(1300); }
       else if (!drops.length) due = Math.min(due, s.clock + 250);
     }
     function land(d) {
@@ -305,33 +302,28 @@ window.Games = (() => {
 
   // ---------- Pick the word
   // Characters that can both be right in the same place. They are never offered together.
-  const TWINS = '他她它牠祂 你妳 做作 的地得 吗嘛 嗎嘛 像象 带戴 帶戴 分份 个各 個各 变便 變便 进近 進近 有友 叫教 十拾 定订 定訂 傅父 工功 力利 决绝 決絕 度渡 账帐 轻青 輕青 代待 须需 須需 映应 映應 记技 記技 忆艺 憶藝 里裡裏 着著 台臺 只祇'.split(' ');
+  const TWINS = '他她它 做作 的地得 吗嘛 像象 带戴 分份 个各 变便 进近 有友 叫教 十拾 定订 傅父 工功 力利 决绝 度渡 账帐 轻青 代待 须需 映应 记技 忆艺'.split(' ');
   const NOT_HERE = /[屎尿粪尸妓奸]/;         // not for a school page
   function twins(a, b) {
     a = [...a]; b = [...b];
     return a.length == b.length && a.every((c, i) => c == b[i] || TWINS.some(t => t.includes(c) && t.includes(b[i])));
   }
   const letter = p => p.map(plain).join(' ');
-  // Same-sound words by their letters. Traditional ones only from the passages, because the word list is Simplified.
+  // Same-sound words by their letters.
   // Reading 11,000 words takes too long on a phone: sort them by the usual reading of each character, and read only what is asked for.
-  const pools = [];
-  function pool(trad) {
-    if (pools[+trad]) return pools[+trad];
+  let pooled = null;
+  function pool() {
+    if (pooled) return pooled;
     const all = new Map(), put = (key, o) => { const l = all.get(key); if (l) l.push(o); else all.set(key, [o]); };
-    for (const P of PASSAGES) for (const w of tokens(P)) {
-      put(letter(w.p), { z: trad ? w.t : w.k, p: w.p, level: P.level });
-      if (trad && w.p.length > 1) [...w.t].forEach((c, i) => put(plain(w.p[i]), { z: c, p: [w.p[i]], level: P.level }));
-    }
-    if (!trad) {
-      const chars = [...new Set(Object.values(HSK).join(''))].filter(c => c != ' ');
-      const read = pinyinPro.pinyin(chars.join(' '), { type: 'array', toneType: 'none', v: true }), of = new Map(chars.map((c, i) => [c, read[2 * i]]));
-      for (const l in HSK) for (const z of HSK[l].split(' ')) put([...z].map(c => of.get(c)).join(' '), { z, p: null, level: +l });
-    }
-    return pools[+trad] = all;
+    for (const P of PASSAGES) for (const w of tokens(P)) put(letter(w.p), { z: w.k, p: w.p, level: P.level });
+    const chars = [...new Set(Object.values(HSK).join(''))].filter(c => c != ' ');
+    const read = pinyinPro.pinyin(chars.join(' '), { type: 'array', toneType: 'none', v: true }), of = new Map(chars.map((c, i) => [c, read[2 * i]]));
+    for (const l in HSK) for (const z of HSK[l].split(' ')) put([...z].map(c => of.get(c)).join(' '), { z, p: null, level: +l });
+    return pooled = all;
   }
-  function choices(w, trad, level) {
+  function choices(w, level) {
     const key = letter(w.p), tone = w.p.join(' '), found = new Map();
-    for (const o of pool(trad).get(key) || []) {
+    for (const o of pool().get(key) || []) {
       if (o.z == w.z || twins(o.z, w.z) || NOT_HERE.test(o.z)) continue;
       if (!o.p) o.p = PINYIN_FIXES[o.z] || pinyinPro.pinyin(o.z, { type: 'array' });
       if (letter(o.p) == key && !(found.get(o.z)?.level <= o.level)) found.set(o.z, o);
@@ -340,8 +332,8 @@ window.Games = (() => {
     return [...found.values()].sort((a, b) => cost(a) - cost(b) || a.level - b.level).slice(0, 3);
   }
   // The sentence around a word, not longer than fits on a phone
-  function sentence(w, trad) {
-    const text = [...(trad ? w.P.t : w.P.s)], stop = /[。！？\n]/, comma = /[，；：]/, close = /[”’」』]/;
+  function sentence(w) {
+    const text = [...w.P.s], stop = /[。！？\n]/, comma = /[，；：]/, close = /[”’」』]/;
     let a = w.at, b = w.end;
     while (a > 0 && !stop.test(text[a - 1])) a--;
     while (b < text.length && !stop.test(text[b - 1])) b++;
@@ -355,13 +347,12 @@ window.Games = (() => {
   }
   let places = null;
   // Every question a word can give: one for each place in the passages, else one with its meaning
-  function questions(w, trad) {
+  function questions(w) {
     if (!places) { places = new Map(); for (const P of PASSAGES) for (const t of tokens(P)) { const l = places.get(t.k); if (l) l.push(t); else places.set(t.k, [t]); } }
-    trad = !!trad || w.z != w.k;
-    const make = (level, text) => { const o = choices(w, trad, level); return o.length ? { w, level, text, others: o.map(o => o.z) } : null; };
-    const at = (places.get(w.k) || []).filter(t => t.p.join() == w.p.join() && (trad ? t.t : t.k) == w.z);
+    const make = (level, text) => { const o = choices(w, level); return o.length ? { w, level, text, others: o.map(o => o.z) } : null; };
+    const at = (places.get(w.k) || []).filter(t => t.p.join() == w.p.join());
     if (at.length) {
-      const all = at.map(t => make(t.P.level, sentence(t, trad))).filter(q => q);
+      const all = at.map(t => make(t.P.level, sentence(t))).filter(q => q);
       const good = all.filter(q => !q.text.join(' ').includes(w.z));       // the same word beside the gap would give it away
       return good.length ? good : all;
     }
@@ -374,15 +365,15 @@ window.Games = (() => {
     const time = el('span', 'g-time'), count = el('span', 'g-count'), row = el('span', 'g-row'), sand = el('i'), line = el('div', 'g-line', sand);
     const text = el('p', 'g-text'), told = el('p', 'g-told'), bar = el('div', 'g-bar');
     g.top.append(time, count, row); g.top.after(line); mid.prepend(el('div', 'g-ask', text, told)); mid.after(bar);
-    text.lang = opt.trad ? 'zh-Hant' : 'zh-Hans'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Choices');
+    text.lang = 'zh-Hans'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Choices');
     const keys = [0, 1, 2, 3].map(i => { const b = el('button', 'g-choice', el('small', '', i + 1), el('b')); b.type = 'button'; b.lastChild.lang = text.lang; on(b, 'click', () => answer(i)); bar.append(b); return b; });
 
     // The student's words first. Too few with a same-sound partner: words of the same level fill the round.
     const own = usable(opt.words), deck = [], used = new Set();
-    const take = list => { for (const w of shuffle(list)) if (deck.length < ROUND && !used.has(w.z)) { used.add(w.z); const q = questions(w, opt.trad); if (q.length) deck.push(any(q.some(x => x.level == w.level) ? q.filter(x => x.level == w.level) : q)); } };
+    const take = list => { for (const w of shuffle(list)) if (deck.length < ROUND && !used.has(w.z)) { used.add(w.z); const q = questions(w); if (q.length) deck.push(any(q.some(x => x.level == w.level) ? q.filter(x => x.level == w.level) : q)); } };
     take(own);
     const levels = own.map(w => w.level || Lesson.known(w.k)).filter(l => l).sort((a, b) => a - b);
-    for (let l = Math.min(7, levels[levels.length >> 1] || 1); l > 0 && deck.length < ROUND; l--) take(words({ level: l, trad: opt.trad }));
+    for (let l = Math.min(7, levels[levels.length >> 1] || 1); l > 0 && deck.length < ROUND; l--) take(words({ level: l }));
     let n = -1, now = null, shown = [], left = SECONDS * 1000, from = 0, runs = null, busy = true, gap, sec = -1;
 
     function show() {

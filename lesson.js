@@ -135,7 +135,7 @@
   ].map(([c, r, before = '', after = '']) => [c, r, before && new RegExp('^' + before + '$', 'u'), after && new RegExp('^' + after + '(?: .*)?$', 'u')]);
   const IS_VERB = new RegExp('^' + VERB, 'u');
   const TRICKY = new Set(RULES.map(r => r[0]));
-  // Traditional characters that say which reading is meant
+  // A Traditional text becomes Simplified, but these characters of it say which reading is meant
   const EXACT = { 隻: 'zhī', 祇: 'zhǐ', 乾: 'gān', 幹: 'gàn', 髮: 'fà', 捲: 'juǎn', 鬥: 'dòu', 彆: 'biè', 繫: 'jì', 係: 'xì', 盪: 'dàng', 鍾: 'zhōng' };
   function choose(c, before, after) {
     const r = RULES.find(([x, , b, a]) => x === c && (!b || b.test(before)) && (!a || a.test(after)));
@@ -180,7 +180,7 @@
     const lv = tokens.map(known), run = lv.filter(l => l).sort((x, y) => x - y);
     const level = run.length ? run[Math.ceil(run.length * 0.9) - 1] : 7;
     const hard = tokens.map((x, i) => i).filter(i => lv[i] > level && tokens.indexOf(tokens[i]) === i).slice(0, HARD);
-    return { level, s, t: s, k, p, w, alt, hard };
+    return { level, s: k, k, p, w, alt, hard };      // always Simplified, whatever the text was
   }
 
   // Parts of about SIZE Chinese characters that end where a sentence or a line ends
@@ -208,9 +208,9 @@
   function make(text, title = '') {
     // A character nobody knows how to say cannot be typed either: show a box instead
     const all = clean(text).replace(/\p{Script=Han}/gu, c => canSay(simple(c)) ? c : '□'), parts = cut(all), id = 'own-' + hash(all);
-    title = heading(title) || [...(all.match(/[^，。！？\n]+/) || [''])[0]].slice(0, 12).join('');
+    title = simple(heading(title)) || [...(simple(all).match(/[^，。！？\n]+/) || [''])[0]].slice(0, 12).join('');
     return parts.map((s, i) => ({
-      id: id + '-' + (i + 1), title, titleT: title, titleEn: parts.length > 1 ? `Part ${i + 1} of ${parts.length}` : '', en: '', own: true, ...passage(s)
+      id: id + '-' + (i + 1), title, titleEn: parts.length > 1 ? `Part ${i + 1} of ${parts.length}` : '', en: '', own: true, ...passage(s)
     }));
   }
 

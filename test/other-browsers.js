@@ -54,7 +54,7 @@ const page = {
   // The passage on the sheet, as words. In a gap exercise some of its characters are hidden.
   passage: () => {
     const han = s => [...s].filter(c => /\p{Script=Han}/u.test(c)), seen = han(document.getElementById('sheet').textContent);
-    for (const p of PASSAGES) for (const t of [p.s, p.t]) {
+    for (const p of PASSAGES) { const t = p.s;
       let i = 0; for (const c of han(t)) if (c === seen[i]) i++;
       if (seen.length < 5 || i < seen.length) continue;
       const words = {}; [...t].forEach((c, k) => { if (p.p[k]) { const w = words[p.w[k]] = words[p.w[k]] || { z: '', p: [] }; w.z += c; w.p.push(Engine.plain(p.p[k])) } });

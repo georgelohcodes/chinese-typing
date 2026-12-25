@@ -1,9 +1,5 @@
 // passages.txt -> passages.js, and data/hsk-words.csv -> hsk.js. Usage: node build.js
 const fs=require('fs'),{pinyin}=require('pinyin-pro'),OpenCC=require('opencc-js'),{plain}=require('./engine.js');
-const tradPlain=OpenCC.Converter({from:'cn',to:'tw'});
-// Corrections to the automatic Traditional conversion, found by proofreading
-const tFix=[['臺詞','台詞'],['傢俱','家具'],['樓道里','樓道裡'],['嚐','嘗'],['是它的家人','是牠的家人'],['跟它一起玩','跟牠一起玩'],['給它準備','給牠準備'],['照顧它','照顧牠'],['它都會跑過來','牠都會跑過來'],['它真可愛','牠真可愛'],['它吃了點兒東西','牠吃了點兒東西'],['它終於起來了','牠終於起來了'],['它正在睡覺','牠正在睡覺'],['它也看','牠也看'],['它在家睡覺','牠在家睡覺'],['幹淨','乾淨'],['彆著急','別著急'],['地鐵里','地鐵裡'],['潮溼','潮濕'],['瞭解','了解'],['修表','修錶'],['修的不是表','修的不是錶'],['溼','濕'],['詆譭','詆毀'],['鬨堂','哄堂'],['揹','背'],['“','「'],['”','」']];
-const toT=s=>tFix.reduce((a,[x,y])=>a.replaceAll(x,y),tradPlain(s));
 const fixes=fs.existsSync('pinyin-fixes.json')?JSON.parse(fs.readFileSync('pinyin-fixes.json')):{};
 const han=/\p{Script=Han}/u;
 // HSK 3.0 syllabus, November 2025. To update: replace data/hsk-words.csv and run this again.
@@ -18,8 +14,7 @@ for(const b of fs.readFileSync('passages.txt','utf8').replace(/\r/g,'').trim().s
  if(h[0]!='#'||!(L>0&&L<8)||!titleEn||!en||more||!han.test(zh)||han.test(en))throw Error('passages.txt: a passage is "# level | title | English title", a Chinese line and an English line. Not so: '+h);
  const words=zh.trim().split(/\s+/);
  const s=words.join(''),chars=[...s],p=pinyin(s,{type:'array',toneType:'symbol',toneSandhi:false});
- const t=[...toT(s)];
- if(p.length!=chars.length||t.length!=chars.length)throw Error('length mismatch '+title);
+ if(p.length!=chars.length)throw Error('length mismatch '+title);
  let i=0;const w=[],over=[];
  words.forEach((x,k)=>{const cs=[...x],at=i;const fx=fixes[title+':'+k]||fixes[x]||[];
   if(fx.length&&(fx.length!=cs.length||!fx.every((v,j)=>can(cs[j],v))))throw Error(`pinyin-fixes.json: ${fx} is not ${x}, word ${k} of ${title}`);
@@ -29,7 +24,7 @@ for(const b of fs.readFileSync('passages.txt','utf8').replace(/\r/g,'').trim().s
   if(!han.test(x)){for(let j=at;j<i;j++)p[j]='';return}
   if(!names.has(x)&&(x in lv?lv[x]>L:!cs.every(c=>chLv[c]<=L))&&!over.includes(x))over.push(x)});
  const hard=over.map(x=>words.indexOf(x));
- n[L]=(n[L]||0)+1; out.push({id:L+'-'+n[L],level:L,title,titleT:toT(title),titleEn,en,s,t:t.join(''),p,w,hard});
+ n[L]=(n[L]||0)+1; out.push({id:L+'-'+n[L],level:L,title,titleEn,en,s,p,w,hard});
  if(over.length)console.log(`${L}-${n[L]} ${title}: above level: ${over.join(' ')}`)}
 const gone=Object.keys(fixes).filter(k=>k.includes(':')&&!out.some(o=>k.startsWith(o.title+':')&&o.w.includes(+k.split(':')[1])));
 if(gone.length)throw Error('pinyin-fixes.json: no such place: '+gone);

@@ -83,7 +83,6 @@ const SCREENS = {
   gaps: { go: p => click(p, '[data-area="3"]', '[data-ex=gaps]') },
   recall: { go: p => click(p, '[data-area="2"]', '[data-ex=recall]') },
   pinyin: { go: p => click(p, '#pinyin') },
-  trad: { go: p => click(p, '[data-area="4"]', '#trad', '#pinyin') },
   long: { seed: { ...some, id: '6-6', pinyin: true, size: 1 }, go: async () => {} },
   largest: { seed: { ...some, id: '6-9', pinyin: true, size: 2 }, go: p => T(p, 'input', '一只') },
   popleft: { go: p => click(p, '[data-area="4"]'), each: ['pop', 'left'] },

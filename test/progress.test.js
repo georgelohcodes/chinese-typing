@@ -87,7 +87,7 @@ test('the goal: reached once a day, twenty points more', () => {
 });
 
 test('an idiom for each day the goal is reached: once a day, all of them before the first comes again', () => {
-  for (const i of P.IDIOMS) eq.deepEqual([[...i.zh].length, [...i.t].length, i.py.filter(Boolean).length, !!i.en], [4, 4, 4, true], i.zh);
+  for (const i of P.IDIOMS) eq.deepEqual([[...i.zh].length, i.py.filter(Boolean).length, !!i.en], [4, 4, true], i.zh);
   eq.equal(new Set(P.IDIOMS.map(i => i.zh)).size, P.IDIOMS.length);
   let g = null; const got = [];
   for (let d = 0; d <= P.IDIOMS.length; d++) { const r = add(g, page({ id: 'my1-' + d, total: 60 }), noon(2026, 3, 1 + d)); g = r.state; got.push(r.won.idiom.zh); }

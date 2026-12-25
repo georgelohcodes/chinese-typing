@@ -30,7 +30,7 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       cdp,
       start: (game, more = {}) => p.evaluate(([game, more]) => {
         window.ended = null; window.sounds = [];
-        window.g = Games.start(game, { root, letters: false, trad: false, play: n => sounds.push(n), onEnd: r => { window.ended = r; }, ...more, words: more.words || Games.words({ level: more.level || 1, trad: more.trad }) });
+        window.g = Games.start(game, { root, letters: false, play: n => sounds.push(n), onEnd: r => { window.ended = r; }, ...more, words: more.words || Games.words({ level: more.level || 1 }) });
       }, [game, more]),
       wait: ms => real ? p.waitForTimeout(ms) : p.clock.runFor(ms),
       open: async () => { await h.wait(1000); if (await p.locator('.g-cover').isVisible()) await p.locator('.g-cover').tap(); await h.wait(50); },   // the tap that opens a phone's keyboard
@@ -177,15 +177,6 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       await h.start('pick', { words: THREE }); await h.wait(50); eq.match(await p.textContent('.g-count'), /0\/20/); await p.evaluate(() => g.stop());
       await h.start('pick', { words: [W('石', 'shí', 'stone'), W('湿', 'shī', 'wet'), W('室', 'shì', 'room')] }); await h.wait(50); eq.match(await p.textContent('.g-told'), /stone|wet|room/); await h.snap('pick-meaning');
     }],
-    ['Traditional text in both games', PHONE, async (p, h) => {
-      await h.start('rain', { trad: true, level: 4 }); await h.open(); const [w] = await h.until(1);
-      eq.ok(await p.evaluate(w => PASSAGES.some(P => P.t.includes(w)), w)); await h.type(w); eq.equal(await h.right(), 1); await p.evaluate(() => g.stop());
-      eq.deepEqual(await p.evaluate(() => {
-        const all = PASSAGES.map(P => P.t).join('\n'), bad = [];
-        for (let l = 1; l <= 7; l++) for (const w of Games.words({ level: l, trad: true })) for (const q of Games.questions(w, true)) bad.push(...q.others.filter(o => !all.includes(o)));
-        return bad;
-      }), []);
-    }],
     ['every question has exactly one right answer', PC, async p => {
       eq.deepEqual(await p.evaluate(() => {
         const bad = [], read = {}, key = p => p.map(Engine.plain).join(' '), pairs = [/[他她它]/, /[的地得]/, /[做作]/, /[进近]/, /[个各]/];
@@ -207,9 +198,9 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
     ['rain by level: only words of that level, all can be read and typed', PC, async (p, h) => {
       eq.deepEqual(await p.evaluate(() => {
         const bad = [];
-        for (let l = 1; l <= 7; l++) for (const trad of [false, true]) {
-          const all = Games.levelWords({ level: l, trad }, 1e5);
-          if (all.length < (trad ? 60 : HSK[l].split(' ').length)) bad.push(`HSK ${l} ${trad} has only ${all.length}`);
+        for (let l = 1; l <= 7; l++) {
+          const all = Games.levelWords({ level: l }, 1e5);
+          if (all.length < HSK[l].split(' ').length) bad.push(`HSK ${l} has only ${all.length}`);
           for (const w of all) if (Lesson.known(w.k) != l || w.p.length != [...w.z].length || w.p.some(x => !/^[a-z]+$/.test(Engine.plain(x))) || !w.en) bad.push(l + ' ' + w.z + ' ' + w.p);
         }
         return bad.slice(0, 10);

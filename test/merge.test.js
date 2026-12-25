@@ -1,7 +1,7 @@
 // Two devices, one student: nothing may be lost and nothing may count twice.
 const { test } = require('node:test'), eq = require('assert').strict, { merge, same } = require('../merge.js'), Progress = require('../progress.js');
 const T = new Date(2026, 11, 20, 12).getTime(), copy = o => JSON.parse(JSON.stringify(o));
-const fresh = () => ({ game: Progress.clean(null), words: {}, book: {}, best: {}, top: {}, set: { id: '1-1', ex: 'copy', trad: false }, pages: [] });
+const fresh = () => ({ game: Progress.clean(null), words: {}, book: {}, best: {}, top: {}, set: { id: '1-1', ex: 'copy', pinyin: false }, pages: [] });
 const play = (s, id, t = T, slips = 0, total = 20) => { s = copy(s); s.game = Progress.add(s.game, { kind: 'page', id, ex: 0, total, slips, run: total, cpm: 40 }, t).state; return s; };
 test('first sign-in: what was done before goes into the account', () => { const a = play(fresh(), '1-1'), b = play(fresh(), '1-2', T + 5), m = merge(null, a, b); eq.equal(m.game.points, a.game.points + b.game.points); eq.equal(m.game.done, 2); eq.equal(m.game.log.length, 2); eq.deepEqual(Object.keys(m.game.stars).sort(), ['1-1', '1-2']); });
 test('both practise without internet: both count once', () => {
@@ -24,8 +24,8 @@ test('an own page is changed or deleted: its old stars and results do not come b
   for (const m of [merge(base, a, b), merge(base, b, a)]) { eq.deepEqual(Object.keys(m.game.stars).sort(), ['1-1', '1-2']); eq.deepEqual(m.game.log.map(x => x.id), ['1-1', '1-2']); }
 });
 test('settings: a new device takes those of the account, later the last change wins', () => {
-  const s = (id, trad) => ({ ...fresh(), set: { id, ex: 'copy', trad } }); eq.equal(merge(null, s('1-1', false), s('3-4', true)).set.id, '3-4');
-  const m = merge(s('3-4', true), s('3-5', true), s('3-4', false)); eq.deepEqual([m.set.id, m.set.trad], ['3-5', false]);
+  const s = (id, pinyin) => ({ ...fresh(), set: { id, ex: 'copy', pinyin } }); eq.equal(merge(null, s('1-1', false), s('3-4', true)).set.id, '3-4');
+  const m = merge(s('3-4', true), s('3-5', true), s('3-4', false)); eq.deepEqual([m.set.id, m.set.pinyin], ['3-5', false]);
 });
 test('goal reached together on two devices', () => { const a = play(fresh(), '1-1'), b = play(fresh(), '1-2', T + 1), m = merge(null, a, b); eq.equal(Object.values(m.game.days)[0].ok, m.game.points >= 100); });
 // 300 random weeks: 3 devices, sometimes without internet. The account must end with exactly the sum of what was done

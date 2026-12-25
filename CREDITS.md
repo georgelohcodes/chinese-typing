@@ -8,7 +8,7 @@ The parts of this site that other people made, and their licences.
 | Photo reader: engine | `ocr/engine.js`, `ocr/wasm.js`, `ocr/wasm-old.js` | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.18.0 | MIT |
 | Photo reader: unpacking | inside `ocr/engine.js` | [fflate](https://github.com/101arrowz/fflate) 0.8.2 | MIT |
 | Pinyin | `vendor/pinyin-pro.js` | [pinyin-pro](https://github.com/zh-lx/pinyin-pro) | MIT, text in the file |
-| Simplified and Traditional | used to build `passages.js` and `hsk.js` | [opencc-js](https://github.com/nk2028/opencc-js) and [OpenCC](https://github.com/BYVoid/OpenCC) | MIT, Apache 2.0 |
+| Traditional to Simplified | used to build `hsk.js` | [opencc-js](https://github.com/nk2028/opencc-js) and [OpenCC](https://github.com/BYVoid/OpenCC) | MIT, Apache 2.0 |
 | Letters | `vendor/figtree.woff2`, `vendor/figtree-ext.woff2` | [Figtree](https://github.com/erikdkennedy/figtree) by Erik Kennedy | SIL Open Font License 1.1, text in `vendor/figtree-LICENSE.txt` |
 | English word meanings | `meanings.js`, `data/meanings-source.csv`, `data/meanings-fixes.json` | [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cedict) through the HSK 3.0 vocabulary lists by [HSKStory](https://github.com/bezlant/hsk-3-vocabulary), shortened and corrected by us | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): changed versions of these three files must keep this licence |
 | HSK word levels | `data/hsk-words.csv`, `hsk.js` | The HSK 3.0 syllabus of November 2025, Center for Language Education and Cooperation, [chinesetest.cn](https://www.chinesetest.cn/HSK) | Word list of a public exam standard |

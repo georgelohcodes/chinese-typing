@@ -14,9 +14,9 @@ test('pinyin letters: a wrong key is a mistake',()=>{const t=mk(true);t.feed('n'
 test('score',()=>{eq.deepEqual(score(60,0,60000),{cpm:60,accuracy:100});eq.deepEqual(score(90,10,120000),{cpm:45,accuracy:90});eq.equal(score(5,0,0).cpm,0)});
 test('drill repeats each missed word three times',()=>{const d=drill([...'我爸爸好'],['a','b','c','d'],[0,1,1,2],[1,2]);eq.equal(d.chars.join(''),'爸爸，爸爸，爸爸。')});
 test('70 passages, 10 a level, all data lines up',()=>{eq.equal(all.length,70);for(let l=1;l<8;l++)eq.equal(all.filter(p=>p.level==l).length,10);
- for(const p of all){const s=[...p.s],t=[...p.t];for(const a of [t,p.p,p.w])eq.equal(a.length,s.length,p.id);s.forEach((c,i)=>{eq.equal(!!p.p[i],HAN.test(c),p.id+c);eq.equal(HAN.test(t[i]),HAN.test(c));if(p.p[i])eq.match(plain(p.p[i]),/^[a-zv]+$/)});eq.ok(p.en&&p.titleEn&&p.titleT)}});
+ for(const p of all){const s=[...p.s];for(const a of [p.p,p.w])eq.equal(a.length,s.length,p.id);s.forEach((c,i)=>{eq.equal(!!p.p[i],HAN.test(c),p.id+c);if(p.p[i])eq.match(plain(p.p[i]),/^[a-zv]+$/)});eq.ok(p.en&&p.titleEn)}});
 test('every passage can be finished key by key in all ways',()=>{for(const p of all){
- for(const s of [p.s,p.t]){const t=new Typer([...s],p.p);for(const c of s)eq.equal(t.feed(c),'');eq.ok(t.done,p.id);eq.equal(t.mistakes,0)}
+ {const s=p.s,t=new Typer([...s],p.p);for(const c of s)eq.equal(t.feed(c),'');eq.ok(t.done,p.id);eq.equal(t.mistakes,0)}
  const t=new Typer([...p.s],p.p,true);let b='';for(const k of p.p.map(plain).join(''))b=t.feed(b+k);eq.ok(t.done,p.id);eq.equal(t.mistakes,0,p.id)}});
 
 // ---- Gap exercises, other readings, missed words ----
@@ -127,7 +127,7 @@ test('4000 random sessions typed right: finished without a mistake',()=>{
   eq.ok(t.done,at);eq.equal(t.mistakes,0,at);if(only&&new Set(chars).size<chars.length)twice++}
  eq.ok(shown>5000&&twice>2000,'the sessions were too easy')});
 test('gap exercises from every passage, typed whole in random chunks',()=>{
- const rnd=random(2);for(const p of all)for(let r=0;r<6;r++)for(const s of [p.s,p.t]){const c=[...s],t=new Typer(c,p.p,false,{only:gaps(c,p.w,c.map(()=>true),r)});
+ const rnd=random(2);for(const p of all)for(let r=0;r<6;r++){const s=p.s,c=[...s],t=new Typer(c,p.p,false,{only:gaps(c,p.w,c.map(()=>true),r)});
   for(let i=0;i<c.length;){const n=1+Math.floor(rnd()*8);eq.equal(t.feed(c.slice(i,i+=n).join('')),'',p.id)}eq.ok(t.done,p.id);eq.equal(t.mistakes,0,p.id)}});
 test('3000 random pinyin sessions with other readings: finished without a mistake',()=>{
  const rnd=random(3),pick=a=>a[Math.floor(rnd()*a.length)],SOUNDS=[['de','dei'],['na','nan','nai','ne','nei'],['xi','xian'],['a'],['an','ang'],['ni'],['nin'],['r'],['lv','lve'],['o'],['hu','huo','he'],['n','ng','en'],['e'],['nao']];

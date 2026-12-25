@@ -97,12 +97,12 @@ check('files that are no photo, and text without Chinese: the page says so and g
 
 check('all kinds of text become a page with that text, and every page can be typed to the end', async s => {
   const p = await s.open(), kinds = {
-    numbered: ['1. 学校很大。\n2) 老师很好。\n（3）再见！', '学校很大老师很好再见'], dialogue: ['A：你好吗？\nB: 我很好。', '你好吗我很好'], words: ['学校 xuéxiào school\r\n老师\tlǎoshī\tteacher', '学校老师'], mixed: ['I like 学校 and my 老师 (teacher).', '学校老师'], Traditional: ['我們去學校。老師說：「你們好！」', '我們去學校老師說你們好'],
+    numbered: ['1. 学校很大。\n2) 老师很好。\n（3）再见！', '学校很大老师很好再见'], dialogue: ['A：你好吗？\nB: 我很好。', '你好吗我很好'], words: ['学校 xuéxiào school\r\n老师\tlǎoshī\tteacher', '学校老师'], mixed: ['I like 学校 and my 老师 (teacher).', '学校老师'], Traditional: ['我們去學校。老師說：「你們好！」', '我们去学校老师说你们好'],
     Japanese: ['私は学生です。', '私学生'], 'full width': ['ＨＳＫ３级，你好！', '级你好'], invisible: ['\u202e你\u200b好\u200d，学\ufeff校\0。', '你好学校'], emoji: ['你好👋🏽！我很高兴👨‍👩‍👧。', '你好我很高兴'], rare: ['龘和𠮷是汉字。', null], 'no marks': ['今天天气很好我们出去', '今天天气很好我们出去'], lines: [Array(60).fill('学校').join('\n'), '学校'.repeat(60)]
   };
   for (const [name, [text, want]] of Object.entries(kinds)) { await make(p, text); if (want) eq.equal(han(await sheet(p)), want, name); await allThree(p, name); }
   await write(p, S.repeat(1053)); await p.click('#make'); await p.waitForSelector('.c.now'); eq.equal((await saved(p))[0].text.length, 20007, '20,000 characters are kept'); eq.equal(await p.locator('#list [data-id]').count(), 8 + Object.keys(kinds).length, 'the long text has 8 parts'); eq.equal(await typeAll(p), '100%');
-}, ['chars: [...(st.trad ? P.t : P.s)], pinyin: P.p,', 'chars: [...(st.trad ? P.t : P.s)].reverse(), pinyin: P.p,']);
+}, ['chars: [...P.s], pinyin: P.p,', 'chars: [...P.s].reverse(), pinyin: P.p,']);
 
 check('HTML in text, title, link or copy stays text', async s => {
   const X = '<img src=x onerror="window.HACKED=1">', walk = async p => { for (const a of ['mine', 'book', 'games', 'me', 'learn']) { await area(p, a); await p.waitForTimeout(60); } eq.equal(await p.evaluate(() => [window.HACKED, document.querySelectorAll('img').length].join()), ',0'); };

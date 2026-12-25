@@ -58,7 +58,7 @@ function tidy(o) {
   o = isObj(o) ? o : {};
   return {
     id: typeof o.id == 'string' ? o.id : '1-1', ex: ORDER.includes(o.ex) ? o.ex : 'copy', size: [0, 1, 2].includes(o.size) ? o.size : 0,
-    trad: !!o.trad, letters: !!o.letters, pinyin: !!o.pinyin, aloud: !!o.aloud, sound: o.sound !== false,
+    letters: !!o.letters, pinyin: !!o.pinyin, aloud: !!o.aloud, sound: o.sound !== false,
     mode: ['speak', 'both'].includes(o.mode) ? o.mode : 'type', words: Progress.cleanWords(o.words),
     best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), run: isObj(o.run) ? o.run : null, game: Progress.clean(o.game),
     later: !!o.later,                               // does not want an account now
@@ -98,8 +98,8 @@ const go = () => { if (!since && !typer.done) since = now(); };
 const pause = () => { ms = elapsed(); since = 0; };
 
 function partsOf(page) {
-  if (!page.parts) { page.parts = Lesson.make(page.text, page.title); page.n = page.parts.length; }      // an older version may have cut it differently
-  return page.parts.map((p, i) => Object.assign(p, { id: page.id + '-' + (i + 1), page, title: page.title, titleT: page.title }));
+  if (!page.parts) { page.title = Lesson.simple(page.title); page.parts = Lesson.make(page.text, page.title); page.n = page.parts.length; }      // an older version may have cut it differently
+  return page.parts.map((p, i) => Object.assign(p, { id: page.id + '-' + (i + 1), page, title: page.title }));
 }
 function find(id) {
   const own = /^(my\d+)-(\d+)$/.exec(id);
@@ -114,12 +114,8 @@ function starRow(n) {
   s.setAttribute('role', 'img'); s.setAttribute('aria-label', n + ' of 5 stars');
   return s;
 }
-// Ranks, seals, stamps and game names are written in Simplified. These characters are different in Traditional.
-const TRAD = { 举: '舉', 贡: '貢', 进: '進', 状: '狀', 开: '開', 满: '滿', 连: '連', 关: '關', 万: '萬', 温: '溫', 学: '學', 词: '詞', 优: '優', 选: '選' };
-const inScript = zh => st.trad ? [...zh].map(c => TRAD[c] || c).join('') : zh;
-const seal = (zh, more = '') => el('span', { className: `seal n${[...zh].length} ${more}`, lang: st.trad ? 'zh-Hant' : 'zh-Hans' }, ...[...inScript(zh)].map(c => el('span', { textContent: c })));
-// A Chinese text, marked as Simplified or Traditional
-const zh = textContent => ({ textContent, lang: st.trad || window.Lesson && isTrad(textContent) ? 'zh-Hant' : 'zh-Hans' });
+const seal = (zh, more = '') => el('span', { className: `seal n${[...zh].length} ${more}`, lang: 'zh-Hans' }, ...[...zh].map(c => el('span', { textContent: c })));
+const zh = textContent => ({ textContent, lang: 'zh-Hans' });
 const starsOf = id => st.game.stars[id] || [0, 0, 0];
 const sum = list => list.reduce((a, b) => a + b, 0);
 const P0 = id => /^my/.test(id);                 // an own page
@@ -150,23 +146,22 @@ function menus() {
   if (area == 'mine') {
     items = [card('', 'Add a page', 'photo or text', !$('add').hidden, () => addPage())];
     for (const p of pages) for (let i = 1; i <= p.n; i++) { const id = p.id + '-' + i; items.push(card(id, p.title + (p.n > 1 ? ' ' + i : ''), 'my page', id == open, () => practise(id))); }
-  } else if (area == 'learn') items = PASSAGES.filter(p => p.level == level).map(p => card(p.id, st.trad ? p.titleT : p.title, p.titleEn, p.id == open, () => practise(p.id)));
+  } else if (area == 'learn') items = PASSAGES.filter(p => p.level == level).map(p => card(p.id, p.title, p.titleEn, p.id == open, () => practise(p.id)));
   fill($('list'), ...items); $('list').hidden = !items.length;
   if (P && area == 'learn') today1();
   for (const b of $('mode').children) press(b, b.dataset.mode == st.mode);
   if ($('work').hidden || kind == 'page' && !P) return;      // still loading
 
-  const page = kind == 'page', trad = st.trad && (kind == 'book' || !P.own), ex = exercise(), mine = page ? starsOf(P.id) : [];
-  for (const [id, v] of [['simp', !st.trad], ['trad', st.trad], ['hanzi', !st.letters], ['letters', st.letters], ['pinyin', st.pinyin], ['aloud', st.aloud]]) press($(id), v);
+  const page = kind == 'page', ex = exercise(), mine = page ? starsOf(P.id) : [];
+  for (const [id, v] of [['hanzi', !st.letters], ['letters', st.letters], ['pinyin', st.pinyin], ['aloud', st.aloud]]) press($(id), v);
   for (const b of document.querySelectorAll('.sizes button')) press(b, b.dataset.size == st.size);
-  $('script').hidden = !page || !!P.own; $('aloud').hidden = mode() != 'type' || !Sound.voice(st.trad);      // the microphone would hear it
+  $('aloud').hidden = mode() != 'type' || !Sound.voice();      // the microphone would hear it
   $('exercises').hidden = !page || onlyCopy();      // only what works now: a choice of one is no choice
   fill($('exercises'), ...ORDER.map((k, i) => { const b = press(el('button', { onclick: () => setExercise(k) }, EX[k], mine[i] ? starRow(mine[i]) : ''), k == ex); b.dataset.ex = k; return b; }));
   $('need').hidden = !st.letters || !page || mode() != 'type';
   $('work').dataset.mode = mode();
   document.documentElement.dataset.size = st.size;
-  $('sheet').className = (trad ? 'trad ' : '') + (st.pinyin ? 'py' : '');
-  $('sheet').lang = trad ? 'zh-Hant' : 'zh-Hans';
+  $('sheet').className = st.pinyin ? 'py' : '';
 }
 // ---------- the top of the home screen: one line about the student's days, one big button, at most one small one
 const daysAway = (days, today) => { const last = Object.keys(days).sort().pop(); return last ? Math.round((new Date(today + 'T12:00') - new Date(last + 'T12:00')) / 864e5) : 0; };
@@ -175,7 +170,7 @@ function today1() {
   const back = !did && daysAway(G.days, today) > 3, warm = back && due > 2, next = nextUp(), review = () => openArea('book');
   $('hi').hidden = !G.done;
   if (G.done) {
-    const say = back ? `Welcome back, ${inScript(Progress.rank(G.points).zh)}! Your points and stars are all still here.` : did ? got < G.goal ? `${plural(G.goal - got, 'point')} to today’s goal.` : days > 1 ? `Goal reached. ${plural(days, 'day')} in a row.` : 'Day 1 is done. Come back tomorrow for day 2.'
+    const say = back ? `Welcome back, ${Progress.rank(G.points).zh}! Your points and stars are all still here.` : did ? got < G.goal ? `${plural(G.goal - got, 'point')} to today’s goal.` : days > 1 ? `Goal reached. ${plural(days, 'day')} in a row.` : 'Day 1 is done. Come back tomorrow for day 2.'
       : days ? `One exercise makes it ${plural(days + 1, 'day')} in a row.` : 'One exercise today starts a new row of days.';
     let key = today; const week = []; for (let i = 0; i < 7; i++, key = Progress.before(key)) week.unshift(el('i', { className: (G.days[key] ? 'on' : '') + (i ? '' : ' today') }));
     const w = el('span', { className: 'week' }, ...week); w.setAttribute('role', 'img'); w.setAttribute('aria-label', `Practised on ${week.filter(x => x.classList.contains('on')).length} of the last 7 days`);
@@ -188,7 +183,7 @@ function today1() {
   else if (warm) hero({ textContent: 'Warm up' }, words + ' you have met before', review, 'Start');
   else if (next) {
     const ex = exFor(next), on = st.run && st.run.id == next.id;
-    hero(zh(st.trad ? next.titleT : next.title), next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : ''), () => { if (!on) st.ex = ex; practise(next.id); }, on ? 'Continue' : 'Start');
+    hero(zh(next.title), next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : ''), () => { if (!on) st.ex = ex; practise(next.id); }, on ? 'Continue' : 'Start');
   } else hero({ textContent: 'You have every star' }, 'Now a page from your own book', addPage, 'Add a page');
   $('warm').hidden = warm && !work.length || due < 5; $('warm').textContent = 'Review ' + words; $('warm').onclick = review;
   // An iPhone: Safari can delete what a site has saved after a week without a visit, an app on the home screen has its own count
@@ -273,7 +268,7 @@ function openArea(a) {
 function load(id) {
   keepRun();
   P = find(id) || PASSAGES[0]; st.id = P.id; area = P.own ? 'mine' : 'learn'; if (!P.own) level = P.level; kind = 'page'; round = 0;
-  text = { chars: [...(st.trad ? P.t : P.s)], pinyin: P.p, words: P.w, alt: P.alt };
+  text = { chars: [...P.s], pinyin: P.p, words: P.w, alt: P.alt };
   view('work'); start();
 }
 function openWords(k, words) { kind = k; text = words; view('work'); start(); }
@@ -322,11 +317,11 @@ function about() {
   const a = $('hard'), name = $('name'); $('own').replaceChildren(); name.textContent = kind == 'drill' ? 'Missed words' : 'Review';
   if (kind == 'drill') return a.replaceChildren('The words you missed, three times each.');
   if (kind == 'book') return a.replaceChildren('Words you missed, and words that are due today. Each one comes back later and later, just before you forget it.');
-  const chars = [...(st.trad ? P.t : P.s)], hard = P.hard.slice(0, 8).flatMap((k, n) => {
+  const chars = [...P.s], hard = P.hard.slice(0, 8).flatMap((k, n) => {
     const ix = P.w.flatMap((w, i) => w == k ? [i] : []), z = ix.map(i => chars[i]).join(''), en = meaning(z);
     return [n ? ', ' : 'New words: ', el('b', zh(z)), ' ' + ix.map(i => P.p[i]).join('') + (en ? ' (' + en.split(/[;,(]/)[0].trim() + ')' : '')];
   });
-  const h = el('strong', zh(st.trad ? P.titleT : P.title)); h.setAttribute('role', 'heading'); h.setAttribute('aria-level', 2);
+  const h = el('strong', zh(P.title)); h.setAttribute('role', 'heading'); h.setAttribute('aria-level', 2);
   name.replaceChildren(h, el('span', { textContent: ' ' + (P.own ? `About HSK ${levelName(P.level)}` : P.titleEn) }));
   a.replaceChildren(...(hard.length ? [...hard, '.'] : []));
   if (P.own) $('own').append(el('span', { className: 'own' }, el('button', { id: 'edit', textContent: 'Edit', onclick: () => editPage(P.page) }), el('button', { id: 'link', hidden: location.protocol == 'file:', textContent: SEND + ' link', onclick: e => sendLink(P.page, e.target) }), el('button', { id: 'del', textContent: 'Delete', onclick: () => deletePage(P.page) })));
@@ -344,7 +339,7 @@ function paint() {
   $('row').textContent = row; $('row').parentNode.classList.toggle('hot', row >= 10); $('row').parentNode.classList.toggle('none', row < 2);
   $('bar').style.setProperty('--p', 100 * (1 - left / (typer.total || 1)) + '%');
   const m = $('msg'); m.className = { wrong: 'wrong', latin: 'tip' }[typer.state] || '';
-  if (typer.state == 'wrong' && otherScript()) m.replaceChildren(...scriptTip());
+  if (typer.state == 'wrong' && otherScript()) m.replaceChildren(SCRIPT_TIP);
   else if (typer.state == 'wrong') m.textContent = st.letters ? 'Not quite. Delete it and try again.' : 'Not quite. Type it again, or ask for a hint.';
   else if (typer.state == 'latin') {
     const plain = el('button', { textContent: 'type pinyin letters', onclick: () => setLetters(true) });
@@ -359,21 +354,17 @@ function hello() {
   const G = st.game, today = Progress.day(Date.now()), days = Progress.streak(G.days, today), name = Progress.rank(G.points);
   if (mode() != 'type') return micOn ? 'Read aloud from the yellow square.' : 'Press “Speak”, then read aloud.';
   if (race) return `The dashed square is you at your best: ${race} characters a minute.`;
-  if (G.done && !G.days[today] && kind == 'page') return `Welcome back, ${inScript(name.zh)}! ` + (only ? 'Type the words in the empty squares.' : days ? `One exercise today makes it ${plural(days + 1, 'day')} in a row.` : 'Your points, stars and seals are all still here.');
+  if (G.done && !G.days[today] && kind == 'page') return `Welcome back, ${name.zh}! ` + (only ? 'Type the words in the empty squares.' : days ? `One exercise today makes it ${plural(days + 1, 'day')} in a row.` : 'Your points, stars and seals are all still here.');
   if (only) return 'Type the words in the empty squares. The pinyin is above them.';
   if (!G.seals.open) return `${st.letters ? 'Type the pinyin of' : 'Type'} the yellow square. Your first seal is ${FIRST} characters away.`;
   return G.done > 2 ? '' : 'Punctuation is filled in for you.';
 }
-// The right character, but Traditional for Simplified or the other way round: the keyboard does not fit the text
-const isTrad = c => Lesson.simple(c) != c;
+// The right character in its Traditional form: the keyboard does not fit the text
 function otherScript() {
   const c = [...typer.buffer][0], want = text.chars[typer.pos];
-  return kind == 'page' && !st.letters && !!window.Lesson && Lesson.simple(c) == Lesson.simple(want) && isTrad(c) != (P.own ? isTrad(want) : st.trad);
+  return kind == 'page' && !st.letters && !!window.Lesson && c != want && Lesson.simple(c) == want;
 }
-function scriptTip() {
-  const t = isTrad([...typer.buffer][0]), name = t => t ? 'Traditional' : 'Simplified';
-  return [`You typed ${name(t)}, this text is ${name(!t)}. `, P.own ? 'Change your keyboard.' : el('button', { textContent: 'Change the text', onclick: () => { delete typer.misses[typer.pos]; setScript(t); } })];
-}
+const SCRIPT_TIP = 'You typed the Traditional form. Set your keyboard to Simplified Chinese.';
 // Racing against yourself: where you would be now at your best speed
 function ghost() {
   const at = race && (ms || since) ? order[Math.min(order.length - 1, Math.floor(elapsed() / 60000 * race))] : -1;
@@ -445,7 +436,7 @@ function wave(typed) {
 }
 function sayWords(typed) {
   const done = [...new Set(typed.map(i => text.words[i]))].filter(w => !order.some(i => i >= typer.pos && text.words[i] == w));
-  if (done.length) Sound.say(done.map(w => wordText(text.words.indexOf(w))[0]).join(''), st.trad);
+  if (done.length) Sound.say(done.map(w => wordText(text.words.indexOf(w))[0]).join(''));
 }
 function keepRun() {
   if (kind != 'page' || !P || !typer || typer.done || !typer.pos || !elapsed()) return;
@@ -479,7 +470,7 @@ function micView() {
 let chosen = null;
 function choose(title, open, ex = 'copy') {
   if (!window.Speech || !Speech.can) { open(); return focusBox(); }
-  chosen = open; $('what').replaceChildren(typeof title == 'string' ? title : el('span', zh(st.trad ? title.titleT : title.title)));
+  chosen = open; $('what').replaceChildren(typeof title == 'string' ? title : el('span', zh(title.title)));
   // Say what each way leads to: reading aloud always has the whole text
   const [type, speak] = $('mode').querySelectorAll('span'); type.textContent = ex == 'copy' ? 'Type what you read' : ex == 'gaps' ? 'Fill the gaps' : 'Type the characters from the pinyin'; speak.textContent = ex == 'copy' ? 'Read it aloud' : 'Read everything aloud, nothing is hidden';
   view('choose'); menus(); $('chooseh').focus({ preventScroll: true });
@@ -542,7 +533,7 @@ function again(i) {
   else { for (const j of open) read.add(j); tell = `We go on. ${z} is in your review.`; }
 }
 // The microphone must not hear the device's own voice
-function sayIt(i) { const on = Speech.on; micOff(); const back = () => { if (on && micOn && !typer.done) listen(); }; if (!Sound.say(wordText(i)[0], st.trad, back)) back(); }
+function sayIt(i) { const on = Speech.on; micOff(); const back = () => { if (on && micOn && !typer.done) listen(); }; if (!Sound.say(wordText(i)[0], back)) back(); }
 function forward() {
   const before = typer.pos;
   if (mode() == 'speak') { typer.pos = place(); typer.skip(); typer.state = 'ok'; advance(before, typer.mistakes); }
@@ -580,14 +571,14 @@ function newWords() {
 }
 function wonView(won) {
   const why = won.why.map(([n, t]) => `${n} ${t}`).join(', '), out = [el('p', {}, el('b', { className: 'plus', textContent: '+' + plural(won.points, 'point') }), ' ' + why)];
-  if (won.rank) out.push(el('div', { className: 'golden' }, seal(won.rank.zh, 'large drop'), el('div', {}, el('strong', { lang: 'zh', textContent: st.trad ? '金榜題名' : '金榜题名' }), el('b', { textContent: 'New rank: ' + won.rank.en }), `${inScript(won.rank.zh)} ${won.rank.py}. Your name is on the golden list.`)));
+  if (won.rank) out.push(el('div', { className: 'golden' }, seal(won.rank.zh, 'large drop'), el('div', {}, el('strong', { lang: 'zh', textContent: '金榜题名' }), el('b', { textContent: 'New rank: ' + won.rank.en }), `${won.rank.zh} ${won.rank.py}. Your name is on the golden list.`)));
   for (const s of won.seals) out.push(el('p', { className: 'new' }, seal(s.zh, 'drop'), el('span', {}, el('b', { textContent: 'New seal: ' + s.en }), ' ' + s.py)));
   if (won.idiom) out.push(el('div', { className: 'present' }, idiomView(won.idiom), el('p', {}, el('b', { textContent: 'Goal reached! Your idiom for today' }), won.idiom.en + '. Reach tomorrow’s goal for the next one.')));
   return out;
 }
 // Four characters that write themselves, one after the other
-function idiomView({ zh, t, py }) {
-  const box = el('div', { className: 'idiom' + (st.trad ? ' trad' : ''), lang: st.trad ? 'zh-Hant' : 'zh-Hans' }, ...[...(st.trad ? t : zh)].map((c, i) => el('div', { className: 'c' }, el('i', { textContent: py[i] }), el('b', {}, el('span', { textContent: c })))));
+function idiomView({ zh, py }) {
+  const box = el('div', { className: 'idiom', lang: 'zh-Hans' }, ...[...zh].map((c, i) => el('div', { className: 'c' }, el('i', { textContent: py[i] }), el('b', {}, el('span', { textContent: c })))));
   return box;
 }
 // The prize closest to hand, and a bar that fills from where it was
@@ -595,7 +586,7 @@ function nearView(was) {
   const n = Progress.next(st.game); if (!n) return [];
   const bar = el('span', { className: 'fill' }, el('i'));
   bar.style.setProperty('--a', was && was.id == n.id ? was.part : 0); bar.style.setProperty('--b', n.part);
-  return [el('b', { textContent: inScript(n.text) }), bar];
+  return [el('b', { textContent: n.text }), bar];
 }
 function wordList(list) {
   const seen = new Set, words = list.filter(([z]) => !seen.has(z) && seen.add(z));
@@ -669,7 +660,7 @@ function nextId() {
   const ids = P.own ? pages.flatMap(p => Array.from({ length: p.n }, (_, i) => p.id + '-' + (i + 1))) : PASSAGES.map(p => p.id), id = ids[(ids.indexOf(P.id) + 1) % ids.length];
   return id == P.id ? '' : id;
 }
-const resultLine = () => `${st.trad ? P.titleT : P.title} (${P.own ? 'my page' : 'HSK ' + levelName(P.level)}), ${EX[exercise()].toLowerCase()}: ${plural(Progress.stars(typer.total, weak().length), 'star')}, ${$('acc').textContent} accuracy, ${$('cpm').textContent == '–' ? '' : $('cpm').textContent + ' characters a minute, '}${$('etime').textContent}, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+const resultLine = () => `${P.title} (${P.own ? 'my page' : 'HSK ' + levelName(P.level)}), ${EX[exercise()].toLowerCase()}: ${plural(Progress.stars(typer.total, weak().length), 'star')}, ${$('acc').textContent} accuracy, ${$('cpm').textContent == '–' ? '' : $('cpm').textContent + ' characters a minute, '}${$('etime').textContent}, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
 // ---------- meaning of a tapped word
 function hidePop() { $('pop').hidden = true; }
@@ -677,7 +668,7 @@ function showPop(i) {
   if (!HAN.test(text.chars[i])) return hidePop();
   const ix = wordAt(i), [z, p] = wordText(i), hidden = only && only[i] && i >= typer.pos && !typer.hints[i], lv = window.Lesson && Lesson.known(Lesson.simple(z));
   $('pop').replaceChildren(...(hidden ? [] : [el('b', { lang: 'zh', textContent: z }), ' ']), p, el('span', { textContent: meaning(z) || (window.Lesson ? 'No meaning found' : '') }), el('small', { textContent: lv ? 'HSK ' + (lv > 6 ? '7–9' : lv) : '' }));
-  if (!hidden) $('pop').append(el('span', { className: 'row' }, ...(Sound.voice(st.trad) ? [el('button', { textContent: 'Listen', onclick: () => Sound.say(z, st.trad) })] : []),
+  if (!hidden) $('pop').append(el('span', { className: 'row' }, ...(Sound.voice() ? [el('button', { textContent: 'Listen', onclick: () => Sound.say(z) })] : []),
     el('button', { textContent: z in st.book ? 'In review' : 'Add to review', disabled: z in st.book, onclick: e => {
       st.book = updateBook(st.book, [{ z, p: ix.map(j => text.pinyin[j]), ok: false }], Date.now());
       save(); e.target.textContent = 'In review'; e.target.disabled = true; menus();
@@ -706,14 +697,6 @@ function setLetters(on) {
   focusBox();
 }
 function setExercise(ex) { shutOptions(); if (ex != 'copy' && !window.Lesson) return withWords(() => setExercise(ex)); st.ex = ex; if (ex != 'copy') { st.mode = 'type'; micOn = false; } load(P.id); focusBox(); }      // a hidden character cannot be read aloud
-// Both scripts have the same length, so the student keeps their place
-function setScript(t) {
-  if (st.trad == t) return;
-  const run = typer.done ? null : { pos: typer.pos, misses: typer.misses, hints: typer.hints, ms: elapsed() }, turn = round, against = race;
-  st.trad = t; save(); load(P.id);
-  if (run) { round = turn; start({ run, against }); keepRun(); }
-  focusBox();
-}
 
 // ---------- a page of the student's own book
 let job = 0, editing = null, first = '';       // first: what the form showed when it opened
@@ -850,7 +833,7 @@ function forget(page) { st.game.log = st.game.log.filter(x => !x.id.startsWith(p
 function putPage(title, body, page) {
   const parts = Lesson.make(body, title);
   if (!parts.length) return null;
-  title = nameOf(title, body);
+  title = Lesson.simple(nameOf(title, body));
   page = page && pages.find(p => p.id == page.id);
   if (!page) { let id = Date.now(); while (pages.some(p => p.id == 'my' + id)) id++; page = { id: 'my' + id }; pages.unshift(page); }
   else if (page.text != body) forget(page);
@@ -874,7 +857,7 @@ let game = null;
 function stopGame() { if (game) { game.stop(); game = null; } document.body.classList.remove('playing'); $('stage').replaceChildren(); $('stage').hidden = $('gquit').hidden = true; }
 function gameWords(from, name) {
   if (from == 'book') return Object.entries(st.book).map(([z, e]) => ({ z, k: Lesson.simple(z), p: e.p, en: meaning(z) }));
-  if (from != 'mine') return (name == 'rain' ? Games.levelWords : Games.words)({ level: from, trad: st.trad });
+  if (from != 'mine') return (name == 'rain' ? Games.levelWords : Games.words)({ level: from });
   const all = new Map;
   for (const page of pages) for (const p of partsOf(page)) {
     const s = [...p.s], k = [...p.k], words = {};
@@ -902,7 +885,7 @@ function playGame(name) {
   const words = gameWords(st.from || level, name);
   if (words.length < 3) return openGames();
   view('play'); $('gmenu').hidden = $('gover').hidden = true; $('stage').hidden = $('gquit').hidden = false; document.body.classList.add('playing'); fit(); scrollTo(0, 0);
-  game = Games.start(name, { root: $('stage'), words, letters: st.letters, trad: st.trad, play: Sound.play, onLetters: () => { st.letters = true; save(); }, onEnd: r => gameOver(name, r) });
+  game = Games.start(name, { root: $('stage'), words, letters: st.letters, play: Sound.play, onLetters: () => { st.letters = true; save(); }, onEnd: r => gameOver(name, r) });
 }
 function gameOver(name, r) {
   stopGame();
@@ -928,7 +911,7 @@ function gameOver(name, r) {
 function openMe() {
   area = 'me'; view('me'); menus();
   const G = st.game, r = Progress.rank(G.points), today = Progress.day(Date.now()), got = G.days[today] ? G.days[today].p : 0, days = Progress.streak(G.days, today);
-  $('rank').replaceChildren(seal(r.zh, 'large'), el('div', {}, el('h2', { textContent: r.en }), el('p', {}, el('span', zh(inScript(r.zh))), ` ${r.py}, ${plural(G.points, 'point')}`), meter(r.part), el('p', { className: 'soft' }, ...(r.next ? [`${plural(r.left, 'point')} to ${r.next.en}, `, el('span', zh(inScript(r.next.zh))), ' ' + r.next.py] : ['The highest rank']))));
+  $('rank').replaceChildren(seal(r.zh, 'large'), el('div', {}, el('h2', { textContent: r.en }), el('p', {}, el('span', zh(r.zh)), ` ${r.py}, ${plural(G.points, 'point')}`), meter(r.part), el('p', { className: 'soft' }, ...(r.next ? [`${plural(r.left, 'point')} to ${r.next.en}, `, el('span', zh(r.next.zh)), ' ' + r.next.py] : ['The highest rank']))));
   fill($('daily'), el('h3', { textContent: 'Today’s goal' }), el('p', { textContent: got >= G.goal ? `${plural(got, 'point')}. Goal reached.` : `${got} of ${G.goal} points` }), meter(got / G.goal),
     el('div', { className: 'seg' }, ...[[50, 'Easy 50'], [100, 'Normal 100'], [200, 'Hard 200']].map(([n, name]) => press(el('button', { textContent: name, onclick: () => { G.goal = n; if (got >= n) G.days[today].ok = true; save(); openMe(); } }), G.goal == n))));
   const d = new Date(), monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7 - 28), squares = [];
@@ -945,7 +928,7 @@ function openMe() {
   $('seals').replaceChildren(...Progress.SEALS.map(s => el('li', { className: G.seals[s.id] ? '' : 'off' }, seal(s.zh, 'large'), sr(G.seals[s.id] ? 'You have it: ' : 'Not yet: '), el('b', { textContent: s.en }), el('small', { textContent: s.how }), ...(G.seals[s.id] || s.need == 1 ? [] : [el('small', { className: 'soft', textContent: `${Math.min(F[s.fact], s.need).toLocaleString('en')} of ${s.need.toLocaleString('en')}` })]))));
   const idioms = Progress.IDIOMS.slice(0, Progress.goalDays(G.days));
   $('idiomswhy').hidden = !!idioms.length; $('idiomsh').textContent = `Idioms: ${idioms.length} of ${Progress.IDIOMS.length}`;
-  $('idioms').replaceChildren(...idioms.map(i => el('div', {}, el('span', zh(st.trad ? i.t : i.zh)), el('small', { textContent: `${i.py.join(' ')}. ${i.en}.` }))));
+  $('idioms').replaceChildren(...idioms.map(i => el('div', {}, el('span', zh(i.zh)), el('small', { textContent: `${i.py.join(' ')}. ${i.en}.` }))));
   showAccount();
   const add = window.Offline && Offline.canInstall && Offline.canInstall();
   $('install').hidden = !add; $('install').textContent = add == 'button' ? 'Install as an app' : 'Add to home screen'; if (add) $('install').onclick = async () => { const steps = await Offline.install(); if (typeof steps == 'string') $('install').textContent = steps; else renew(); };
@@ -954,13 +937,13 @@ function openMe() {
 function mapRow(l) {
   const list = PASSAGES.filter(p => p.level == l), begun = list.filter(p => sum(starsOf(p.id))).length;
   return el('div', {}, el('h3', { textContent: `HSK ${levelName(l)}: ${begun} of ${list.length} done` }), el('div', { className: 'squares' }, ...list.map((p, i) => {
-    const n = sum(starsOf(p.id)), b = el('button', { title: st.trad ? p.titleT : p.title, className: n ? n > 14 ? 'full' : 'some' : '', onclick: () => practise(p.id) }, String(i + 1), el('small', { textContent: n ? n > 14 ? '✓' : n + ' ★' : '' }));
+    const n = sum(starsOf(p.id)), b = el('button', { title: p.title, className: n ? n > 14 ? 'full' : 'some' : '', onclick: () => practise(p.id) }, String(i + 1), el('small', { textContent: n ? n > 14 ? '✓' : n + ' ★' : '' }));
     b.setAttribute('aria-label', `${p.titleEn}, ${n} of 15 stars`); return b;
   })));
 }
 // The last 30 results: accuracy and speed as lines, and all of them as a table
 function drawResults() {
-  const log = st.game.log.slice(-30), name = x => { const p = find(x.id); return p ? st.trad && p.titleT || p.title : 'A page'; }, date = x => new Date(x.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const log = st.game.log.slice(-30), name = x => { const p = find(x.id); return p ? p.title : 'A page'; }, date = x => new Date(x.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const tell = (x, value) => `${date(x)}, ${name(x)}, ${EX[ORDER[x.ex]].toLowerCase()}: ${value}`;
   $('charts').replaceChildren(...(log.length < 2 ? [el('p', { className: 'soft', textContent: 'Finish two exercises. Then you see here how you improve.' })] : [
     chart('Accuracy', log, x => x.a, v => v + '%', tell, 100), chart('Speed', log.filter(x => x.c), x => x.c, v => v + ' characters a minute', tell)]));
@@ -1000,11 +983,11 @@ async function loadCopy(file) {
 // ---------- account and reminders (account.js). The screens ask one thing at a time, so that they work with speech input too
 const YOUNG = 'hanzi-typing-young', young = () => { try { return !!localStorage.getItem(YOUNG); } catch { return false; } };
 const jsonOf = o => JSON.parse(JSON.stringify(o).replace(/\\u0000|\\ud[89a-f][\da-f]{2}/gi, ''));      // characters that a database refuses
-const share = () => jsonOf({ game: st.game, words: st.words, book: st.book, best: st.best, top: st.top, set: { id: st.id, ex: st.ex, trad: st.trad, letters: st.letters, pinyin: st.pinyin, aloud: st.aloud, met: st.met, from: st.from }, pages: bare() });
+const share = () => jsonOf({ game: st.game, words: st.words, book: st.book, best: st.best, top: st.top, set: { id: st.id, ex: st.ex, letters: st.letters, pinyin: st.pinyin, aloud: st.aloud, met: st.met, from: st.from }, pages: bare() });
 // What the account has, after merging. In the middle of practice the open text and its settings stay as they are. letters: is this keyboard's matter
 function take(d, fresh) {
-  const { id, ex, trad, letters, pinyin, aloud, from } = st, at = ['home', 'me', 'account'].find(v => !$(v).hidden), next = tidy({ ...st, ...d, ...d.set }), old = [st, pages];
-  if (!at) Object.assign(next, { id, ex, trad, pinyin, aloud, from });
+  const { id, ex, letters, pinyin, aloud, from } = st, at = ['home', 'me', 'account'].find(v => !$(v).hidden), next = tidy({ ...st, ...d, ...d.set }), old = [st, pages];
+  if (!at) Object.assign(next, { id, ex, pinyin, aloud, from });
   if (!at || !fresh) next.letters = letters;
   st = next; pages = tidyPages(d.pages);
   if (!store(KEY, st) || !store(PAGES, bare())) { [st, pages] = old; store(KEY, st); store(PAGES, bare()); return false; }
@@ -1193,7 +1176,7 @@ function homeworkPart(c, work, all) {
 }
 const toClass = c => ['Back', () => openTeach(school.id, c.id)];
 const pickText = c => withWords(() => step({ title: 'Which text?', say: 'A photo from a book? Add it under My pages first, then choose it here.', buttons: [...(pages.length ? [['From my pages', () => pickPage(c)]] : []), ['Type or paste a text', () => pasteText(c)],
-  ...LEVELS.map(l => ['HSK ' + levelName(l), () => step({ title: 'HSK ' + levelName(l), say: 'Which text?', buttons: [...PASSAGES.filter(p => p.level == l).map(p => [el('span', {}, el('b', zh(st.trad ? p.titleT : p.title)), ' ' + p.titleEn), () => pickEx(c, { ref: p.id, title: p.title, body: null, n: 1 })]), ['Back', () => pickText(c)]] })]), toClass(c)] }));
+  ...LEVELS.map(l => ['HSK ' + levelName(l), () => step({ title: 'HSK ' + levelName(l), say: 'Which text?', buttons: [...PASSAGES.filter(p => p.level == l).map(p => [el('span', {}, el('b', zh(p.title)), ' ' + p.titleEn), () => pickEx(c, { ref: p.id, title: p.title, body: null, n: 1 })]), ['Back', () => pickText(c)]] })]), toClass(c)] }));
 const pickPage = c => step({ title: 'Which page?', say: '', buttons: [...pages.slice(0, 40).map(p => [el('b', zh(p.title)), () => ownText(c, p)]), ['Back', () => pickText(c)]] });
 function ownText(c, p) { partsOf(p); if (p.text.length > 6000) return 'This page is too long for homework. Cut it into two pages.'; pickEx(c, { ref: null, title: p.title, body: p.text, n: p.n }); }
 const pasteText = c => step({ title: 'Type or paste the text', say: 'It is also saved under My pages.', field: { rows: 6, lang: 'zh', spellcheck: false }, buttons: [['Next', t => { const page = putPage('', Lesson.clean(t)); return page ? ownText(c, page) : 'There is no Chinese in this text yet.'; }, true], ['Back', () => pickText(c)]] });
@@ -1238,7 +1221,7 @@ async function showClass() {
   const link = location.href.split('#')[0] + '#class=' + c.code, code = el('div', { className: 'code' }, el('div', {}, el('small', { textContent: 'Class code' }), el('b', { textContent: c.code })), el('button', { textContent: SEND + ' link for students', onclick: e => send(e.currentTarget, { title: c.name, url: link }) }));
   const row = s => {
     const sq = el('span', { className: 'week' }, ...s.week.map((p, i) => el('i', { className: (p ? 'on' : '') + (i == 6 ? ' today' : '') }))); sq.setAttribute('role', 'img'); sq.setAttribute('aria-label', `Practised on ${s.week.filter(Boolean).length} of the last 7 days`);
-    const names = s.log.slice(-5).reverse().map(x => { const p = PASSAGES.find(p => p.id == x.id); return el('li', {}, p ? el('span', zh(st.trad ? p.titleT : p.title)) : 'A page of their own', `, ${EX[ORDER[x.ex]].toLowerCase()}: ${x.a}% right`); });
+    const names = s.log.slice(-5).reverse().map(x => { const p = PASSAGES.find(p => p.id == x.id); return el('li', {}, p ? el('span', zh(p.title)) : 'A page of their own', `, ${EX[ORDER[x.ex]].toLowerCase()}: ${x.a}% right`); });
     return el('details', { className: 'pupil' }, el('summary', {}, el('b', { textContent: s.name }), sq, el('span', { textContent: ago(s.away) }), el('span', { textContent: s.right == null ? '–' : s.right + '% right' }), el('span', { textContent: plural(s.sum, 'point') + ' this week' })),
       el('div', {}, ...(names.length ? [el('h3', { textContent: 'Last exercises' }), el('ul', {}, ...names)] : [el('p', { textContent: 'No finished text yet.' })]), ...(s.words.length ? [el('h3', { textContent: 'Missed words' }), wordChips(s.words.slice(0, 20).map(w => [w]))] : []),
         ...(kids.includes(s.id) ? [btn('New card', () => tryDo(`Make a new card for ${s.name}? The old code stops working.`, async () => { const { code } = await Account.cards({ class: c.id, student: s.id }); showCards(c, [{ name: s.name, code }]); }))] : []),
@@ -1314,11 +1297,10 @@ addEventListener('resize', () => { hidePop(); settle(); });
 if (eye) { eye.addEventListener('resize', settle); eye.addEventListener('scroll', fit); }
 $('status').onclick = () => openArea('me');
 $('sound').onclick = () => { st.sound = Sound.on = !st.sound; save(); press($('sound'), st.sound); Sound.play('row'); };
-$('simp').onclick = () => setScript(false); $('trad').onclick = () => setScript(true);
 $('how').onclick = () => $('need').textContent = KEYBOARD;
 $('hanzi').onclick = () => setLetters(false); $('letters').onclick = () => setLetters(true);
 $('pinyin').onclick = () => { st.pinyin = !st.pinyin; save(); menus(); focusBox(); };
-$('aloud').onclick = () => { st.aloud = !st.aloud; save(); menus(); if (st.aloud) Sound.say(st.trad ? '開始' : '开始', st.trad); focusBox(); };
+$('aloud').onclick = () => { st.aloud = !st.aloud; save(); menus(); if (st.aloud) Sound.say('开始'); focusBox(); };
 $('options').onclick = () => { const open = $('opts').classList.toggle('open'); $('options').setAttribute('aria-expanded', open); };
 for (const b of document.querySelectorAll('.sizes button')) b.onclick = () => { st.size = +b.dataset.size; save(); menus(); focusBox(); };
 $('hint').onclick = () => { typer.hint(); row = 0; if (mode() == 'speak' || mode() == 'both' && toRead()) sayIt(typer.pos); paint(); focusBox(); };
@@ -1393,8 +1375,8 @@ addEventListener('hashchange', () => { withWords(openLink); openStop(); openClas
 addEventListener('storage', e => { if (e.key == KEY || e.key == PAGES) sync(); });
 addEventListener('pageshow', e => { if (e.persisted) sync(); });       // Back brings an old copy of the page
 function sync() {
-  const saved = fetchSaved(KEY), { id, ex, trad, letters, pinyin, aloud, size, from, mode } = st;
-  if (saved) st = Object.assign(tidy(saved), { id, ex, trad, letters, pinyin, aloud, size, from, mode });
+  const saved = fetchSaved(KEY), { id, ex, letters, pinyin, aloud, size, from, mode } = st;
+  if (saved) st = Object.assign(tidy(saved), { id, ex, letters, pinyin, aloud, size, from, mode });
   Sound.on = st.sound; pages = tidyPages(fetchSaved(PAGES) || pages); renew();
 }
 function renew() { if (!game) area == 'me' && $('teach').hidden ? openMe() : menus(); }

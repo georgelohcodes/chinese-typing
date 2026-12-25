@@ -26,7 +26,7 @@ Learn Chinese by typing it, or by reading it aloud. Free to try, no sign-up, on 
 | 10 | **Two games** | Word rain: type each word before it lands. Pick the word: same sound, choose the right one | `9-games` |
 | 11 | **Ranks and seals** | From 童生 Beginner to 状元 First in the palace exam; 16 red seals | `8-seals` |
 
-Also there: fill the gaps, type from pinyin, tap a word for its meaning, show pinyin, Simplified and Traditional text, dark mode, works offline after the first visit (speaking needs the internet).
+Also there: fill the gaps, type from pinyin, tap a word for its meaning, show pinyin, dark mode, works offline after the first visit (speaking needs the internet).
 
 ## The way through the app
 

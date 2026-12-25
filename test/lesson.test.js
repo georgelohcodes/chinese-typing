@@ -12,7 +12,7 @@ const len = s => [...s].length, han = s => (s.match(/\p{Script=Han}/gu) || []).l
 // Every list of a part has one entry for each character
 function check(part) {
   const n = len(part.s);
-  for (const k of ['t', 'k', 'p', 'w', 'alt']) assert.strictEqual([...part[k]].length, n, k + ' has another length in ' + part.s.slice(0, 30));
+  for (const k of ['k', 'p', 'w', 'alt']) assert.strictEqual([...part[k]].length, n, k + ' has another length in ' + part.s.slice(0, 30));
   assert.ok(part.own && part.id && part.title && part.level >= 1 && part.level <= 7);
   [...part.s].forEach((c, i) => {
     if (/\p{Script=Han}/u.test(c)) assert.match(part.p[i], /^[a-zàáǎāèéěēìíǐīòóǒōùúǔūǜǘǚǖüńňǹḿ\u0300-\u030c]+$/, c + ' has no reading');
@@ -57,16 +57,14 @@ test('emoji and rare characters outside the basic plane', () => {
   make('𠀀𠀁𪚥龘靐齉㐀䶵字'); make('𰻝𰻝面很好吃。'); make('〇〇年');
 });
 
-test('Traditional text keeps its characters and is looked up as Simplified', () => {
+test('Traditional text becomes Simplified, with the right readings', () => {
   const [p] = make('他們後來學習漢語，頭髮很長。著名的老師看著我們。');
-  assert.strictEqual(p.s, '他們後來學習漢語，頭髮很長。著名的老師看著我們。');
-  assert.strictEqual(p.t, p.s);
-  assert.strictEqual(p.k, '他们后来学习汉语，头发很长。著名的老师看着我们。');
+  assert.strictEqual(p.s, '他们后来学习汉语，头发很长。著名的老师看着我们。');
   assert.strictEqual(p.p.join(' ').includes('zhù míng'), true);
-  assert.strictEqual(p.p[[...p.s].lastIndexOf('著')], 'zhe');
-  assert.strictEqual(p.level, L.make(p.k)[0].level);
-  const bad = PASSAGES.map(x => { const a = [...L.simple(x.t)], b = [...x.s]; return a.filter((c, i) => c !== b[i] && /\p{Script=Han}/u.test(c)).length; });
-  assert.strictEqual(bad.reduce((a, b) => a + b), 0, 'characters of our own passages that do not come back');
+  assert.strictEqual(p.p[[...p.s].lastIndexOf('着')], 'zhe');
+  assert.strictEqual(p.level, L.make(p.s)[0].level);
+  assert.strictEqual(p.p[[...p.s].indexOf('发')], 'fà');      // 髮, not 發
+  assert.strictEqual(make('我們去學校。', '學校')[0].title, '学校');
   assert.strictEqual(len(T2S[0]), len(T2S[1]));
   assert.strictEqual(L.simple('甚麼計畫？反覆練習。瞭解，藉口'), '什么计划？反复练习。了解，借口');
 });

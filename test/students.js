@@ -18,7 +18,7 @@ const students = [
   { name: 'Forgot to turn keyboard on', levels: [2], ms: 300, pick: 900, err: .05, hint: .05, latinFirst: true },
   { name: 'Middle level, types whole words', levels: [3, 4], ms: 200, pick: 500, err: .05, hint: .03, group: 'word' },
   { name: 'Careless and fast', levels: [3, 4], ms: 90, pick: 120, err: .2, hint: 0, group: 'word', again: true },
-  { name: 'Traditional, phone, keyboard open', levels: [3, 5], trad: true, phone: true, ms: 240, pick: 500, err: .06, hint: .05, group: 'word' },
+  { name: 'Phone, keyboard open', levels: [3, 5], phone: true, ms: 240, pick: 500, err: .06, hint: .05, group: 'word' },
   { name: 'Types the punctuation too', levels: [4], ms: 180, pick: 300, err: .03, hint: 0, group: 'word', punct: true },
   { name: 'Advanced, fast and accurate', levels: [5, 6], ms: 80, pick: 120, err: .01, hint: 0, group: 'word' },
   { name: 'Leaves for ten minutes, comes back', levels: [2], ms: 250, pick: 500, err: .05, hint: 0, group: 'word', leaves: true },
@@ -38,7 +38,7 @@ const DAMAGE = [
   ['Leaves', 'app.js', 'keepRun(); pause(); return;', 'keepRun(); return;'],
   ['Beginner, new', 'app.js', 'slips: ix.length, run', 'slips: typer.mistakes, run'],
   ['Forgot', 'engine.js', "state = han ? 'wrong' : 'latin'", "state = 'wrong'"],
-  ['Traditional', 'app.js', 'if (typer.pos != before) { seeNow();', 'if (typer.pos != before) {'],
+  ['Phone, keyboard', 'app.js', 'if (typer.pos != before) { seeNow();', 'if (typer.pos != before) {'],
   ['Fills', 'progress.js', 'right * (memory ? 2 : 1)', 'right'],
   ['Careless', 'engine.js', '100 * total / (total + mistakes)', '100 * (total - mistakes) / total'],
   ['own page', 'app.js', 'own: page && !!P.own', 'own: false'],
@@ -221,11 +221,11 @@ class Student {
     if (again) await p.click('#retry');
     else {
       await p.click('[data-area=learn]'); await p.click(`[data-area="${P.level}"]`); await p.click(`[data-id="${P.id}"]`);
-      if (u.trad) await this.option('#trad'); if (u.letters) await this.option('#letters'); else await p.click(`[data-ex=${ex}]`);
+      if (u.letters) await this.option('#letters'); else await p.click(`[data-ex=${ex}]`);
       if (await p.isVisible('#retry')) await p.click('#retry');
     }
     await p.focus('#box'); await this.pass(100);
-    this.same('the text', (await this.sheet()).map(c => c.z).join(''), u.trad ? P.t : P.s);
+    this.same('the text', (await this.sheet()).map(c => c.z).join(''), P.s);
     await this.check({ id: P.id, ex: ['copy', 'gaps', 'recall'].indexOf(ex) }, await this.type(P.w, group));
   }
 }

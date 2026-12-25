@@ -145,13 +145,11 @@ check('a stopped exercise goes on after a reload', {}, async ({ p, k }) => {
   await p.reload(); await is(p, { pos, miss: 0 }); eq.equal(await holes(), before);
 }, ['app.js', 'ms: Math.round(elapsed()) };\n  save();', 'ms: Math.round(elapsed()) };'], ['app.js', 'if (back) round = Number.isInteger(old.round) ? old.round : 0;', '']);
 
-check('Traditional: other characters, same place', {}, async ({ p, k }) => {
-  const P = PASSAGES.find(x => x.level == 6), at = [...P.t].findIndex((c, i) => c != P.s[i]);
-  await p.click('[data-area="6"]'); await is(p, { text: P.s }); await option(p, '#trad'); await is(p, { text: P.t }); await says(p, '#list [aria-pressed=true] b', P.titleT);
-  await k.type('zi', P.t.slice(0, at)); await k.type('zi', P.s[at]); await is(p, { pos: at, miss: 1, wrong: true });
-  await k.type('zi', P.t[at]); await is(p, { wrong: false, miss: 1 }); const { pos } = await state(p);
-  await option(p, '#simp'); await is(p, { text: P.s, pos, miss: 1 }); await p.reload(); await is(p, { text: P.s, pos });
-}, ['app.js', '[...(st.trad ? P.t : P.s)], pinyin', '[...P.s], pinyin'], ['app.js', 'const run = typer.done ? null : { pos: typer.pos', 'const run = typer.done ? null : { pos: 1']);
+check('a Traditional keyboard: the character is wrong and a line says why', {}, async ({ p, k }) => {
+  const P = PASSAGES.find(x => x.id == '1-1'), at = [...P.s].indexOf('妈'); eq.equal(await p.locator('#trad, #simp').count(), 0);
+  await is(p, { text: P.s }); await k.type('zi', [...P.s].slice(0, at).join('')); await k.type('zi', '媽'); await is(p, { pos: at, miss: 1, wrong: true }); await says(p, '#msg', /Set your keyboard to Simplified/);
+  await k.type('zi', '妈'); await is(p, { wrong: false, miss: 1 });
+}, ['app.js', 'Lesson.simple(c) == want', 'Lesson.simple(c) != want']);
 
 check('phone: an own page from pasted text to the end', { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true }, async ({ p, k }) => {
   await paste(p, '公园', PAGE); await says(p, '#pageinfo', /^12 /); await p.click('#make'); await is(p, { text: PAGE });
