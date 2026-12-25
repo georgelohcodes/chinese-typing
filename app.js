@@ -61,6 +61,7 @@ function tidy(o) {
     trad: !!o.trad, letters: !!o.letters, pinyin: !!o.pinyin, aloud: !!o.aloud, sound: o.sound !== false,
     mode: ['speak', 'both'].includes(o.mode) ? o.mode : 'type', words: Progress.cleanWords(o.words),
     best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), run: isObj(o.run) ? o.run : null, game: Progress.clean(o.game),
+    later: !!o.later,                               // does not want an account now
     met: !!o.met,                                   // has answered the first question
     from: [...LEVELS, 'mine', 'book'].includes(o.from) ? o.from : 0, top: wholeNumbers(o.top)
   };
@@ -79,9 +80,9 @@ function tidyPages(list) {
 }
 let st = tidy(fetchSaved(KEY)), pages = tidyPages(fetchSaved(PAGES));
 let kept = true;
-const save = () => kept = store(KEY, st);
+const save = () => { kept = store(KEY, st); if (window.Account) Account.touch(); return kept; };
 const bare = () => pages.map(({ id, title, text, n }) => ({ id, title, text, n }));       // without what is worked out from the text
-const savePages = () => store(PAGES, bare());
+const savePages = () => { const ok = store(PAGES, bare()); if (window.Account) Account.touch(); return ok; };
 
 // ---------- what is open
 let area = 'learn', level = 1, P = null, text = null, kind = 'page';   // kind: page, drill (words missed just now), book (all missed words)
@@ -181,17 +182,45 @@ function today1() {
     $('hi').replaceChildren(el('p', { textContent: say }), w);
   }
   const hero = (title, sub, act, text) => { fill($('go'), el('span', {}, el('b', title), el('small', { textContent: sub })), el('span', { className: 'cta', textContent: text })); $('go').onclick = act; };
-  if (warm) hero({ textContent: 'Warm up' }, words + ' you have met before', review, 'Start');
+  const work = homeworkOpen(), more = work.slice(1, 5);
+  $('hw').hidden = !more.length; $('hw').replaceChildren(...more.map(h => el('button', { onclick: () => openHomework(h) }, el('b', zh(h.title)), el('span', { textContent: `Homework, ${dueText(h.due)}` }))));
+  if (work[0]) hero(zh(work[0].title), `Homework for ${work[0].class_name}, ${dueText(work[0].due)}${work[0].ex ? '. ' + EX[ORDER[work[0].ex]] : ''}${work[0].n > 1 ? `. Part ${partOf(work[0])} of ${work[0].n}` : ''}`, () => openHomework(work[0]), 'Start');
+  else if (warm) hero({ textContent: 'Warm up' }, words + ' you have met before', review, 'Start');
   else if (next) {
     const ex = exFor(next), on = st.run && st.run.id == next.id;
     hero(zh(st.trad ? next.titleT : next.title), next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : ''), () => { if (!on) st.ex = ex; practise(next.id); }, on ? 'Continue' : 'Start');
   } else hero({ textContent: 'You have every star' }, 'Now a page from your own book', addPage, 'Add a page');
-  $('warm').hidden = warm || due < 5; $('warm').textContent = 'Review ' + words; $('warm').onclick = review;
+  $('warm').hidden = warm && !work.length || due < 5; $('warm').textContent = 'Review ' + words; $('warm').onclick = review;
   // An iPhone: Safari can delete what a site has saved after a week without a visit, an app on the home screen has its own count
-  const add = G.done && Object.keys(G.days).length < 4 && window.Offline && Offline.canInstall && Offline.canInstall();
-  $('keep').hidden = !add;
+  const join = G.done && window.Account && !Account.me && !young() && !st.later;
+  const add = !join && G.done && Object.keys(G.days).length < 4 && window.Offline && Offline.canInstall && Offline.canInstall();
+  $('keep').hidden = !add && !join;
+  if (join) $('keep').replaceChildren(el('button', { textContent: 'Keep your progress on every device', onclick: () => openAccount() }));
   if (add == 'steps') $('keep').textContent = 'Keep your progress: tap Share, then Add to Home Screen. Safari can delete it after 7 days without a visit.';
   else if (add) $('keep').replaceChildren(el('button', { textContent: 'Install as an app', onclick: async () => { await Offline.install(); menus(); } }));
+}
+// ---------- homework, the student's side
+const homeworkAll = () => window.Account && Account.me && Account.me.homework || [];
+const homeworkOpen = () => homeworkAll().filter(h => h.parts.length < h.n);
+const partOf = h => { for (let i = 1; i <= h.n; i++) if (!h.parts.includes(i)) return i; return 1; };
+const dayName = (d, long) => new Date(d + 'T12:00').toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
+const dueText = d => { const n = Math.round((new Date(d + 'T12:00') - new Date(Progress.day(Date.now()) + 'T12:00')) / 864e5); return n < 0 ? 'late' : n == 0 ? 'due today' : n == 1 ? 'due tomorrow' : 'due ' + dayName(d); };
+// A teacher's text becomes a page of the student's own, so it can be typed again later
+function openHomework(h) {
+  if (h.body && !window.Lesson) return withWords(() => openHomework(h));
+  let id = h.ref; if (h.body) { const body = Lesson.clean(h.body), page = pages.find(p => p.text == body) || putPage(h.title, body); if (!page) return; partsOf(page); id = `${page.id}-${Math.min(partOf(h), page.n)}`; }
+  st.ex = ORDER[h.ex]; if (!h.ex) return practise(id);
+  st.letters = false; st.mode = 'type'; save(); load(id); focusBox();
+}
+// After an exercise: is it homework? Gives a line for the student
+function handIn(ex, a) {
+  let say = ''; const own = P.own && +P.id.split('-')[1];
+  for (const h of homeworkAll()) {
+    if (h.ex != ex || (h.body ? !own || P.page.text != Lesson.clean(h.body) : h.ref != P.id)) continue;
+    const part = own || 1, had = h.parts.length; Account.hand({ homework: h.id, part, a, day: Progress.day(Date.now()) }); const left = h.n - new Set([...h.parts, part]).size;
+    if (had < h.n) say = left ? `Homework: ${plural(left, 'more part')} to go. ` : 'Homework done. ';
+  }
+  return say;
 }
 // The exercise to do next with a passage: the first without a star, else the one with the fewest
 const exFor = p => { const n = starsOf(p.id); if (st.run && st.run.id == p.id && ORDER.includes(st.run.ex)) return st.run.ex; return onlyCopy() ? 'copy' : ORDER[n.indexOf(Math.min(...n))]; };
@@ -223,9 +252,9 @@ function goHome(a = P && P.own && area != 'book' ? 'mine' : 'learn') {
 function leaveWork() { if (history.state && history.state.work) history.back(); else goHome(); }
 function shutOptions() { $('opts').classList.remove('open'); $('options').setAttribute('aria-expanded', false); }
 function view(name) {
-  const work = name == 'work', alone = work || name == 'choose' || name == 'welcome'; document.body.classList.toggle('focus', alone); setPlace(work ? 'work' : '');
+  const work = name == 'work', alone = work || name == 'choose' || name == 'welcome' || name == 'account'; document.body.classList.toggle('focus', alone); setPlace(work ? 'work' : '');
   if (alone && $(name).hidden) { shutOptions(); scrollTo(0, 0); if (up && name != 'welcome' && !(history.state && history.state.work)) try { history.pushState({ work: 1 }, ''); } catch {} }
-  stopGame(); if (name != 'work') hush(); if (name != 'work' && typer) { keepRun(); pause(); } for (const v of ['wait', 'welcome', 'home', 'choose', 'work', 'add', 'empty', 'play', 'me']) $(v).hidden = v != name;
+  stopGame(); if (name != 'work') hush(); if (name != 'work' && typer) { keepRun(); pause(); } for (const v of ['wait', 'welcome', 'account', 'home', 'choose', 'work', 'add', 'empty', 'play', 'teach', 'privacy', 'me']) $(v).hidden = v != name;
 }
 // The first passage of a level that still needs a star
 const todo = l => { const list = PASSAGES.filter(p => p.level == l); return (list.find(p => !starsOf(p.id)[0]) || list[0]).id; };
@@ -611,6 +640,7 @@ function finish() {
   $('endh').textContent = page ? race && record ? 'You beat your best' : GRADE[stars][1] : 'Finished';
   $('five').hidden = !page; $('five').replaceChildren(starRow(stars));
   $('tip').textContent = race && page && s.cpm ? record ? `${plural(s.cpm - best, 'character')} a minute faster than before.` : s.cpm < best ? `${plural(best - s.cpm, 'character')} a minute slower than your best.` : 'Exactly as fast as your best.' : page ? more ? `For ${plural(Progress.stars(typer.total, ix.length - more), 'star')}, type ${plural(more, 'more character')} right first time, without a hint.` : 'No mistake and no hint.' : left ? plural(left, 'word') + ' left to review.' : 'Nothing left to review today.';
+  if (page) $('tip').prepend(handIn(ORDER.indexOf(ex), state.log.length ? state.log[state.log.length - 1].a : 0));
   if (!kept) $('tip').textContent += ' This browser does not keep your progress. Use “Save a copy” under Progress.';
   $('cpm').textContent = s.cpm || '–'; $('acc').textContent = s.accuracy + '%'; $('etime').textContent = clock(ms);
   $('cpmname').textContent = 'characters a minute' + (record && best ? ', new best' : best && ex == 'copy' ? `, best ${Math.max(best, s.cpm)}` : '');
@@ -915,6 +945,7 @@ function openMe() {
   const idioms = Progress.IDIOMS.slice(0, Progress.goalDays(G.days));
   $('idiomswhy').hidden = !!idioms.length; $('idiomsh').textContent = `Idioms: ${idioms.length} of ${Progress.IDIOMS.length}`;
   $('idioms').replaceChildren(...idioms.map(i => el('div', {}, el('span', zh(st.trad ? i.t : i.zh)), el('small', { textContent: `${i.py.join(' ')}. ${i.en}.` }))));
+  showAccount();
   const add = window.Offline && Offline.canInstall && Offline.canInstall();
   $('install').hidden = !add; $('install').textContent = add == 'button' ? 'Install as an app' : 'Add to home screen'; if (add) $('install').onclick = async () => { const steps = await Offline.install(); if (typeof steps == 'string') $('install').textContent = steps; else renew(); };
 }
@@ -964,6 +995,273 @@ async function loadCopy(file) {
   st = copy; pages = tidyPages([...more, ...pages]); st.run = null; Sound.on = st.sound;
   if (![save(), savePages()].every(Boolean)) alert('This browser could not save the copy. It will be gone when you close the site.'); P = null; load(find(st.id) ? st.id : '1-1'); openMe();
 }
+
+// ---------- account and reminders (account.js). The screens ask one thing at a time, so that they work with speech input too
+const YOUNG = 'hanzi-typing-young', young = () => { try { return !!localStorage.getItem(YOUNG); } catch { return false; } };
+const jsonOf = o => JSON.parse(JSON.stringify(o).replace(/\\u0000|\\ud[89a-f][\da-f]{2}/gi, ''));      // characters that a database refuses
+const share = () => jsonOf({ game: st.game, words: st.words, book: st.book, best: st.best, top: st.top, set: { id: st.id, ex: st.ex, trad: st.trad, letters: st.letters, pinyin: st.pinyin, aloud: st.aloud, met: st.met, from: st.from }, pages: bare() });
+// What the account has, after merging. In the middle of practice the open text and its settings stay as they are. letters: is this keyboard's matter
+function take(d, fresh) {
+  const { id, ex, trad, letters, pinyin, aloud, from } = st, at = ['home', 'me', 'account'].find(v => !$(v).hidden), next = tidy({ ...st, ...d, ...d.set }), old = [st, pages];
+  if (!at) Object.assign(next, { id, ex, trad, pinyin, aloud, from });
+  if (!at || !fresh) next.letters = letters;
+  st = next; pages = tidyPages(d.pages);
+  if (!store(KEY, st) || !store(PAGES, bare())) { [st, pages] = old; store(KEY, st); store(PAGES, bare()); return false; }
+  if (at) reopen(at); else menus();
+  return true;
+}
+function reopen(at) {
+  const a = area, was = up; if (P && P.id == st.id && !P.own) return at == 'me' ? openMe() : menus();
+  up = false; P = null; load(find(st.id) ? st.id : '1-1'); up = was;
+  if (at == 'me') openMe(); else if (at == 'account') { view('account'); menus(); } else goHome(a == 'mine' && pages.length ? 'mine' : 'learn');
+}
+function emptyDevice() { const { size, sound } = st; st = tidy({ size, sound, met: true }); pages = []; store(KEY, st); store(PAGES, []); try { localStorage.removeItem(DRAFT); } catch {} P = null; reopen(['home', 'me', 'account'].find(v => !$(v).hidden) || 'home'); }
+const LINE = { server: 'No answer from the server. Check your internet and try again.', wait: 'Too many tries. Wait a minute, then try again.', email: 'This address does not work. Check it and try again.', code: 'This code is wrong or too old. Check the newest mail.', card: 'This code is wrong. Check each letter. Your teacher can give you a new card.', other: 'The progress on this device is in another account. Use the same email address as before.' };
+// One step: a heading, a line, at most one field, buttons. act gets the field's text and gives a line when something is wrong
+function step({ title, say = '', field, buttons }) {
+  const input = field && el(field.rows ? 'textarea' : 'input', { id: 'afield', ...field }), msg = $('amsg'); if (input) input.setAttribute('aria-labelledby', 'accounth');
+  $('accounth').textContent = title; $('asay').replaceChildren(...[].concat(say)); $('afields').replaceChildren(...(input ? [input] : [])); msg.textContent = '';
+  const run = async act => {
+    const all = [...$('abuttons').children]; if (all.some(b => b.disabled)) return; all.forEach(b => b.disabled = true); msg.textContent = '';
+    let bad = ''; try { bad = await act(input ? input.value.trim() : ''); } catch { bad = LINE.server; }
+    if (bad) { msg.textContent = bad; if (input && input.isConnected) input.focus(); } all.forEach(b => b.disabled = false);
+  };
+  $('abuttons').replaceChildren(...buttons.map(([name, act, main]) => el('button', { type: 'button', className: main ? 'main' : '', onclick: () => run(act) }, name)));
+  $('aform').onsubmit = e => { e.preventDefault(); run(buttons[0][1]); };
+  if (input && field.auto) input.oninput = () => { if (field.auto.test(input.value.trim())) run(buttons[0][1]); };
+  view('account'); (input || $('accounth')).focus();
+}
+let after = null;                                // what the student wanted when we asked to sign in first
+const signedIn = go => { if (Account.me && Account.state != 'again') return go(); after = go; return openAccount(); };
+const closeAccount = () => { after = null; if (history.state && history.state.work) history.back(); else goHome('learn'); };
+const notNow = ['Not now', () => { st.later = true; save(); closeAccount(); }];
+function openAccount() {
+  const m = Account.me; if (m) return Account.isCard ? askCard() : askCode(m.email);
+  // A neutral question, before anything else is asked. The year is not saved. Whoever may be under 13 keeps practising without an account
+  step({ title: 'What year were you born?', say: 'An account saves your progress on all your devices. The year is not saved.', field: { inputMode: 'numeric', maxLength: 4, autocomplete: 'bday-year' }, buttons: [['Next', y => {
+    const now = new Date().getFullYear(); if (!/^\d{4}$/.test(y) || +y > now || +y < now - 120) return 'Type the year with 4 digits.';
+    if (now - y <= 13) { try { localStorage.setItem(YOUNG, 1); } catch {} step({ title: 'You can go on without an account', say: 'Your progress is saved on this device. For another device, ask a parent or your teacher to use “Save a copy” under Progress. Did your teacher give you a student card? Then sign in with it.', buttons: [['Back to practice', closeAccount, true], ['I have a student card', () => askCard()]] }); return; }
+    askEmail();
+  }, true], ['I have a student card', () => askCard()], notNow] });
+}
+const askEmail = (was = '') => step({ title: 'What is your email address?', say: [el('span', { textContent: 'We send you a code. There is no password. ' }), el('button', { type: 'button', className: 'plain', textContent: 'What is saved?', onclick: e => { e.target.replaceWith(el('span', { textContent: PRIVATE + ' ' }), el('button', { type: 'button', className: 'plain', textContent: 'Read all', onclick: openPrivacy })); } })],
+  field: { type: 'email', autocomplete: 'email', autocapitalize: 'off', spellcheck: false, value: was }, buttons: [['Send me a code', async mail => { mail = mail.replace(/\s+/g, '').toLowerCase(); return /^[^@]+@[^@]+\.[^@.]{2,}$/.test(mail) && !/\.invalid$/.test(mail) ? askCode(mail) : LINE.email; }, true], notNow] });
+const PRIVATE = 'Your email address, your points, stars, days and words, your settings and the texts you added yourself. Photos stay on your device. Only you can read it with your sign-in, and the people who run this site can reach it to keep it working. You can delete it all at any time under Progress.';
+async function askCode(mail) {
+  const bad = await Account.code(mail); if (bad) return LINE[bad];
+  step({ title: 'Type the code from the mail', say: `We sent 6 digits to ${mail}. No mail? Look in the spam folder.`, field: { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 12, auto: /^(\d\s*){6}$/ },
+    buttons: [['Sign in', async c => { c = c.replace(/\D/g, ''); if (c.length != 6) return 'The code has 6 digits.'; const bad = await Account.enter(mail, c); if (bad) return LINE[bad]; const go = after; after = null; if (go) return go(); Account.me.remind || way() == 'no' ? closeAccount() : askTime(true); }, true],
+      ['Send a new code', async () => { const bad = await Account.code(mail); return bad ? LINE[bad] : 'A new code is on its way.'; }], ...(Account.me ? [] : [['Another address', () => askEmail(mail)]])] });
+}
+// A child signs in with the code on the card. On a school's device the last child's work may still be there
+const askCard = () => step({ title: 'What is the code on your card?', say: 'It has 12 letters and digits.', field: { autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, maxLength: 20 }, buttons: [['Sign in', async c => {
+  c = c.replace(/[^\da-z]/gi, '').toUpperCase(); if (c.length != 12) return `The code has 12 letters and digits. You typed ${c.length}.`;
+  const enter = async fresh => { if (fresh) emptyDevice(); const bad = await Account.card(c); if (bad) return LINE[bad]; after = null; st.met = true; save(); closeAccount(); };
+  if (Account.me || !st.game.done) return enter(false);
+  step({ title: 'Who did the practice on this device?', say: `There are ${plural(st.game.points, 'point')} here without an account.`, buttons: [['It was me. Keep it', () => enter(false)], ['Somebody else. Start new', () => enter(true)]] });
+}, true], ['Back', () => closeAccount()]] });
+const way = () => Account.way();
+// The same time tomorrow is when most people are free again. first: right after signing in
+function askTime(first) {
+  const r = Account.me && Account.me.remind, d = new Date(), w = way(), mail = w != 'push', two = n => String(n).padStart(2, '0');
+  const why = { home: 'On this device the reminder comes by email. For a notification instead: tap Share, then Add to Home Screen, and sign in there.', denied: 'Notifications are blocked in this browser’s settings, so the reminder comes by email.' }[w] || '';
+  const set = byMail => async at => {
+    if (!/^\d\d:\d\d/.test(at)) return 'Choose a time.';
+    const got = await Account.remind(at.slice(0, 5), byMail); if (got == 'push' || got == 'mail') { done(); return; }
+    askTime(first); $('amsg').textContent = 'No notifications, then. You can have the reminder by email.';
+  };
+  const done = () => first ? closeAccount() : openMe();
+  step({ title: first ? 'You are signed in. Shall we remind you each day?' : 'When shall we remind you?', say: ['At most once a day, and never on a day you have practised. ' + why], field: { type: 'time', value: r ? r.at : two(d.getHours()) + ':' + two(d.getMinutes() - d.getMinutes() % 5) },
+    buttons: [[mail ? 'Remind me by email' : 'Remind me', set(mail), true], r ? ['No more reminders', async () => { await Account.noReminder(); done(); }] : [first ? 'No, thanks' : 'Back', done]] });
+}
+function showAccount() {
+  const m = window.Account && Account.me; $('mine').hidden = !window.Account || !m && young();
+  const card = !!m && Account.isCard, mail = m && (card ? 'Student card' + (m.groups && m.groups[0] ? ' of ' + m.groups[0].me : '') : m.email);
+  $('class').hidden = !window.Account; $('join').hidden = $('teacher').hidden = card || !m && young(); $('card').hidden = !!m;
+  $('groups').replaceChildren(...(m && m.groups || []).map(g => el('p', {}, el('b', { textContent: g.name }), `, ${g.school}, as ${g.me}. Your teachers see your practice. `, card ? '' : el('button', { className: 'plain', textContent: 'Leave', onclick: () => leaveClass(g) }))));
+  $('where').textContent = m ? 'A copy as a file, for yourself.' : 'Everything is saved in this browser only. Save a copy to move it to another phone or computer.'; if (!window.Account) return;
+  const r = m && m.remind, b = (textContent, onclick, className = '') => el('button', { textContent, onclick, className });
+  $('minesay').textContent = !m ? 'Sign in, and your progress is on all your devices.' : { again: `Sign in again as ${mail} to go on saving.`, saving: 'Saving…', offline: `${mail}. Not saved yet: no connection. It is safe on this device and goes out later.`, full: 'This browser has no space left, so nothing new is shared.' }[Account.state] || `${mail}. Saved.`;
+  if (r) $('minesay').append(` Reminder at ${r.at}${r.mail ? ' by email' : ''}.`);
+  const gone = async force => { $('minesay').textContent = 'Signing out…'; if (await Account.leave(force)) return openMe(); if (confirm('Your newest progress is not in your account yet, because there is no connection. Sign out and lose it?')) gone(true); else openMe(); };
+  fill($('minedo'), ...(!m ? [b('Sign in', () => openAccount(), 'main')] : [...(Account.state == 'again' ? [b('Sign in again', async () => { const bad = await openAccount(); if (bad) $('minesay').textContent = bad; }, 'main')] : way() == 'no' || card ? [] : [b(r ? 'Change reminder' : 'Remind me each day', () => askTime(false))]),
+    b('Sign out', () => gone(false)), ...(card ? [] : [b('Delete my account', () => step({ title: 'Delete your account?', say: 'Your email address and everything saved in your account are deleted for good. What is on this device stays here.', buttons: [['Delete my account', async () => { await Account.erase(); openMe(); }], ['Keep it', () => openMe(), true]] }))])]));
+}
+// ---------- classes. A student joins with a code or a link, the teacher sees who practises
+const oneLine = t => t.replace(/\s+/g, ' ').trim();
+const SEES = 'Your teachers see your name in the class, your points, the days you practised, your results and the words you missed and your homework. Not your email address and not the texts you added. You can leave at any time under Progress.';
+const joinClass = (code = '') => code ? tryCode(code) : step({ title: 'What is the class code?', say: 'Your teacher has it. It has 6 letters and digits.', field: { autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, maxLength: 20 }, buttons: [['Next', tryCode, true], ['Back', () => openMe()]] });
+async function tryCode(c) {
+  c = c.replace(/[^\da-z]/gi, '').toUpperCase(); if (c.length != 6) return 'The code has 6 letters and digits.';
+  const [k] = await Account.rpc('find_class', { code: c }); if (!k) return 'There is no class with this code. Ask your teacher for it again.';
+  const had = (Account.me.groups || []).find(g => g.id == k.id);
+  step({ title: `What is your name in “${k.name}”?`, say: `${k.school}. ${SEES}`, field: { autocomplete: 'name', maxLength: 40, value: had ? had.me : '' }, buttons: [['Join the class', async name => {
+    name = oneLine(name); if (!name) return 'Type the name your teacher knows.';
+    const bad = await Account.rpc('join_class', { code: c, name }); if (bad) return bad == 'seats' ? 'There is no free place in this class. Tell your teacher.' : 'There is no class with this code any more.';
+    await Account.groups(); openMe(); $('class').scrollIntoView({ block: 'center' });
+  }, true], ['Not now', () => openMe()]] });
+}
+async function leaveClass(g) { if (!confirm(`Leave “${g.name}”? Your teachers no longer see your practice.`)) return; try { await Account.rpc('leave_class', { class: g.id }); await Account.groups(); } catch { alert(LINE.server); } openMe(); }
+async function openClass() {
+  if (location.hash == '#privacy') { try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {} return openPrivacy(); }
+  if (location.hash == '#owner' && window.Account && !young()) { try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {} return signedIn(() => openOwner().catch(() => alert(LINE.server))); }
+  if (location.hash == '#teach' && window.Account && !young()) { try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {} st.met = true; save(); return signedIn(() => openTeach().catch(() => alert(LINE.server))); }
+  const m = /^#class=([\da-z]{6})/i.exec(location.hash); if (!m || !window.Account) return;
+  try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {}
+  if (young() && !Account.me) return step({ title: 'Ask your teacher for a student card', say: 'With the code on the card you can join the class.', buttons: [['I have a student card', () => askCard(), true], ['Go to practice', closeAccount]] });
+  st.met = true; save();
+  const go = () => tryCode(m[1]).then(bad => { if (bad) step({ title: 'This link does not work', say: bad, buttons: [['Go to practice', closeAccount, true]] }); }, () => step({ title: 'This link did not open', say: LINE.server, buttons: [['Try again', go, true], ['Go to practice', closeAccount]] }));
+  signedIn(go);
+}
+$('join').onclick = () => signedIn(joinClass); $('card').onclick = () => askCard();
+$('teacher').onclick = () => signedIn(async () => { $('teacher').disabled = true; try { await openTeach(); } catch { alert(LINE.server); } finally { $('teacher').disabled = false; } });
+
+// ---------- the teacher's side: school > classes > students. ALL is the school's own page, for its admins
+const ALL = 'all'; let refresh = null, schools = [], school = null, classes = [], cls = '';
+const admin = () => school && school.role == 'admin';
+async function openTeach(sid = school && school.id, id = cls) {
+  refresh = showTeach;
+  const [list, open] = await Promise.all([Account.rpc('my_schools'), Account.rpc('my_invites')]); schools = list;
+  if (open.length) return answerInvite(open[0]);
+  school = schools.find(s => s.id == sid) || schools[0] || null; if (!school) return newSchool();
+  classes = await Account.rpc('my_classes', { school: school.id });
+  if (!classes.length && !admin()) cls = ''; else cls = classes.some(c => c.id == id) || id == ALL && admin() ? id : admin() && classes.length != 1 ? ALL : classes[0].id;
+  if (admin() && !classes.length && school.used == 0 && !school.seen) { school.seen = true; if (!schools[1]) return newClass(); }
+  area = 'me'; view('teach'); menus(); scrollTo(0, 0); await showTeach();
+}
+const answerInvite = o => step({ title: `Join “${o.name}” as a teacher?`, say: 'Type your name. Your students and the other teachers see it.', field: { autocomplete: 'name', maxLength: 40 }, buttons: [['Join', async me => {
+  me = oneLine(me); if (!me) return 'Type your name.'; await Account.rpc('answer_invite', { school: o.id, me, yes: true }); await openTeach(o.id, '');
+}, true], ['No', async () => { await Account.rpc('answer_invite', { school: o.id, me: '', yes: false }); openMe(); }]] });
+const newSchool = () => step({ title: 'What is your school called?', say: 'Do you teach on your own? Then type your own name. If your school is here already, ask its admin to invite you instead.', field: { autocomplete: 'organization', maxLength: 80 }, buttons: [['Next', name => {
+  name = oneLine(name); if (!name) return 'Type a name.';
+  step({ title: 'What is your name?', say: `As your students in “${name}” know you.`, field: { autocomplete: 'name', maxLength: 40 }, buttons: [['Next', async me => { me = oneLine(me); if (!me) return 'Type your name.'; await openTeach(await Account.rpc('make_school', { name, me }), ''); }, true], ['Back', newSchool]] });
+}, true], ['Back', () => openMe()]] });
+const newClass = () => step({ title: 'What is the class called?', say: 'For example “HSK 3, Monday”. You get a code for your students.', field: { autocomplete: 'off', maxLength: 60 }, buttons: [['Make the class', async name => {
+  name = oneLine(name); if (!name) return 'Type a name.'; const id = await Account.rpc('make_class', { school: school.id, name }); await openTeach(school.id, id);
+}, true], ['Back', () => { school.seen = true; view('teach'); menus(); return showTeach(); }]] });
+const tryDo = async (question, act) => { if (question && !confirm(question)) return; try { await act(); } catch { alert(LINE.server); } };
+const btn = (textContent, onclick, className = '') => el('button', { textContent, onclick, className });
+async function showTeach() {
+  fill($('tschools'), ...(schools.length > 1 ? schools.map(s => press(btn(s.name, () => tryDo('', () => openTeach(s.id, ''))), s == school)) : []));
+  const pick = id => () => { cls = id; $('tbody').replaceChildren(); showTeach(); };
+  fill($('tclasses'), ...(admin() ? [press(btn('Whole school', pick(ALL)), cls == ALL)] : []), ...classes.map(c => press(btn(c.name, pick(c.id)), c.id == cls)), btn('New class', newClass));
+  if (cls == ALL) return showSchool(); if (cls) return showClass();
+  $('tbody').replaceChildren(el('h2', { textContent: school.name }), el('p', { textContent: 'You have no class yet. Make one, or ask a colleague to add you to theirs.' }), btn('Leave this school', leaveSchool, 'plain'));
+}
+const noAnswer = () => $('tbody').replaceChildren(el('p', { textContent: LINE.server }), btn('Try again', showTeach));
+const leaveSchool = () => tryDo(`Leave “${school.name}”? You no longer see its classes.${admin() ? ' If you are the last person there, the school and its classes are deleted.' : ''}`, async () => { await Account.rpc('remove_staff', { school: school.id, person: Account.me.uid }); school = null; cls = ''; openMe(); });
+async function showSchool() {
+  const o = school; let staff; try { [staff, classes, schools] = await Promise.all([Account.rpc('staff_list', { school: o.id }), Account.rpc('my_classes', { school: o.id }), Account.rpc('my_schools')]); } catch { return noAnswer(); }
+  if (school != o || cls != ALL) return; school = schools.find(s => s.id == o.id); if (!school) return openMe();
+  const n = sum(classes.map(c => c.students)), did = sum(classes.map(c => c.active)), left = school.seats - school.used, again = () => showTeach();
+  $('tbody').replaceChildren(el('h2', { textContent: school.name }), el('p', { textContent: `${plural(school.used, 'student')}, ${school.seats} seats${school.until ? `, until ${new Date(school.until + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}.${left <= 0 ? ' All seats are taken: no new student can join.' : left <= 5 ? ` Only ${left} left.` : ''}` }),
+    el('h3', { textContent: 'Classes' }), ...(classes.length ? [el('div', { className: 'lines' }, ...classes.map(c => el('button', { onclick: () => { cls = c.id; $('tbody').replaceChildren(); showTeach(); } }, el('b', { textContent: c.name }), el('span', { textContent: c.teachers.join(', ') || 'No teacher' }), el('span', { textContent: c.students ? `${c.active} of ${c.students} practised in the last 7 days` : 'No students yet' }))))] : [el('p', { className: 'soft', textContent: 'No classes yet.' })]),
+    ...(classes.length > 1 && n ? [el('p', { className: 'soft', textContent: `All classes together: ${did} of ${n} practised in the last 7 days.` })] : []),
+    el('h3', { textContent: 'Teachers' }), el('div', { className: 'lines' }, ...staff.map(p => el('div', {}, el('b', { textContent: p.open ? p.email : p.name }), el('span', { textContent: p.open ? 'Invited, not here yet' : p.email }), el('span', { textContent: p.role == 'admin' ? 'Admin' : 'Teacher' }),
+      p.open ? btn('Cancel', () => tryDo('', async () => { await Account.rpc('drop_invite', { school: o.id, email: p.email }); again(); }), 'plain')
+        : p.person == Account.me.uid ? el('span', { textContent: 'You' })
+          : el('span', { className: 'row' }, btn(p.role == 'admin' ? 'Make teacher' : 'Make admin', () => tryDo(p.role == 'admin' ? '' : `Make ${p.name} an admin? An admin sees every class and can remove people.`, async () => { await Account.rpc('set_role', { school: o.id, person: p.person, role: p.role == 'admin' ? 'teacher' : 'admin' }); again(); }), 'plain'), btn('Remove', () => tryDo(`Remove ${p.name} from the school? Their classes stay.`, async () => { await Account.rpc('remove_staff', { school: o.id, person: p.person }); again(); }), 'plain'))))),
+    btn('Invite a teacher', inviteTeacher), btn('Leave this school', leaveSchool, 'plain last'));
+}
+const inviteTeacher = () => step({ title: 'What is the teacher’s email address?', say: 'They sign in here with this address and see your invitation.', field: { type: 'email', autocomplete: 'off', autocapitalize: 'off', spellcheck: false }, buttons: [['Invite', async mail => {
+  mail = mail.replace(/\s+/g, '').toLowerCase(); if (!/^[^@]+@[^@]+\.[^@.]{2,}$/.test(mail)) return LINE.email; await Account.rpc('invite', { school: school.id, email: mail, role: 'teacher' });
+  const url = location.href.split('#')[0] + '#teach'; step({ title: 'Now send them the link', say: `We do not send a mail. Send ${mail} this link: ${url}`, buttons: [[SEND + ' link', async () => { await send($('abuttons').firstChild, { title: school.name, url }); }, true], ['Done', () => openTeach(school.id, ALL)]] });
+}, true], ['Back', () => openTeach(school.id, ALL)]] });
+async function classTeachers(c) {
+  const list = await Account.rpc('class_staff', { class: c.id });
+  step({ title: `Who teaches “${c.name}”?`, say: 'They see this class and its students. Choose a name to change it.', buttons: [['Done', () => openTeach(school.id, c.id), true], ...list.map(p => [`${p.name}: ${p.teaches ? 'yes' : 'no'}`, async () => { await Account.rpc('set_teacher', { class: c.id, person: p.person, yes: !p.teaches }); await classTeachers(c); }])] });
+}
+// For Excel and Google Sheets. A name that starts like a formula gets a mark in front, so that it stays a name
+function saveTable(c, all, today, work) {
+  const cell = v => { v = String(v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  const rows = [['Name', 'Last practice', 'Days practised (last 7)', 'Points this week', 'Points in all', 'Accuracy % (last 10 texts)', `Homework done (of ${work.length})`, 'Missed words'], ...all.map(s => [s.name, s.last || '', s.week.filter(Boolean).length, s.sum, s.points, s.right == null ? '' : s.right, work.filter(h => h.done.some(d => d.student == s.id && d.parts >= h.n)).length, s.words.join(' ')])];
+  const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })), download: `${c.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${today}.csv` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+// ---------- homework, the teacher's side
+const lateFor = (h, d) => d.day > h.due;
+function homeworkPart(c, work, all) {
+  const row = h => {
+    const done = h.done.filter(d => d.parts >= h.n), who = id => (all.find(s => s.id == id) || {}).name || '', open = all.filter(s => !done.some(d => d.student == s.id));
+    const some = s => { const d = h.done.find(d => d.student == s.id); return d ? `${s.name} (${d.parts} of ${h.n} parts)` : s.name; };
+    return el('details', { className: 'pupil task' }, el('summary', {}, el('b', zh(h.title)), el('span', { textContent: EX[ORDER[h.ex]] }), el('span', { textContent: h.due < Progress.day(Date.now()) ? 'ended ' + dayName(h.due) : dueText(h.due) }), el('span', { textContent: `${done.length} of ${all.length} done` })),
+      el('div', {}, ...(done.length ? [el('h3', { textContent: 'Done' }), el('ul', {}, ...done.map(d => el('li', { textContent: `${who(d.student)}, ${d.a}% right${lateFor(h, d) ? `, late: ${dayName(d.day)}` : ''}` })))] : []), ...(open.length ? [el('h3', { textContent: 'Not done yet' }), el('p', { textContent: open.map(some).join(', ') })] : []),
+        btn('Delete this homework', () => tryDo(`Delete the homework “${h.title}” and its results?`, async () => { await Account.rpc('drop_homework', { homework: h.id }); showTeach(); }))));
+  };
+  return [el('h2', { textContent: 'Homework' }), ...(work.length ? [el('div', {}, ...work.slice(0, 5).map(row)), ...(work.length > 5 ? [el('details', { className: 'older' }, el('summary', { textContent: 'Older homework' }), ...work.slice(5).map(row))] : [])] : []), btn('Give homework', () => pickText(c), 'main'), ...(all.length ? [el('h2', { textContent: 'Students' })] : [])];
+}
+const toClass = c => ['Back', () => openTeach(school.id, c.id)];
+const pickText = c => withWords(() => step({ title: 'Which text?', say: 'A photo from a book? Add it under My pages first, then choose it here.', buttons: [...(pages.length ? [['From my pages', () => pickPage(c)]] : []), ['Type or paste a text', () => pasteText(c)],
+  ...LEVELS.map(l => ['HSK ' + levelName(l), () => step({ title: 'HSK ' + levelName(l), say: 'Which text?', buttons: [...PASSAGES.filter(p => p.level == l).map(p => [el('span', {}, el('b', zh(st.trad ? p.titleT : p.title)), ' ' + p.titleEn), () => pickEx(c, { ref: p.id, title: p.title, body: null, n: 1 })]), ['Back', () => pickText(c)]] })]), toClass(c)] }));
+const pickPage = c => step({ title: 'Which page?', say: '', buttons: [...pages.slice(0, 40).map(p => [el('b', zh(p.title)), () => ownText(c, p)]), ['Back', () => pickText(c)]] });
+function ownText(c, p) { partsOf(p); if (p.text.length > 6000) return 'This page is too long for homework. Cut it into two pages.'; pickEx(c, { ref: null, title: p.title, body: p.text, n: p.n }); }
+const pasteText = c => step({ title: 'Type or paste the text', say: 'It is also saved under My pages.', field: { rows: 6, lang: 'zh', spellcheck: false }, buttons: [['Next', t => { const page = putPage('', Lesson.clean(t)); return page ? ownText(c, page) : 'There is no Chinese in this text yet.'; }, true], ['Back', () => pickText(c)]] });
+const pickEx = (c, h) => step({ title: 'Which exercise?', say: [el('b', zh(h.title)), h.n > 1 ? `, in ${h.n} parts` : ''], buttons: [...[['Copy it', 'They see the text and type or read it'], ['Fill the gaps', 'Some words are hidden'], ['From pinyin', 'They see only the pinyin']].map(([n, t], ex) => [el('span', {}, el('b', { textContent: n }), ' ' + t), () => pickDue(c, { ...h, ex })]), ['Back', () => pickText(c)]] });
+function pickDue(c, h) {
+  const t = new Date, key = n => Progress.day(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n, 12)), give = async due => { if (!/^\d{4}-\d\d-\d\d$/.test(due) || due < key(0) || due > key(365)) return 'Choose a day from today on.'; await Account.rpc('add_homework', { class: c.id, ...h, due }); await openTeach(school.id, c.id); };
+  step({ title: 'When is it due?', say: '', field: { type: 'date', value: key(7), min: key(0), max: key(365) }, buttons: [['Give homework', give, true], ['Due tomorrow', () => give(key(1))], ['Back', () => pickEx(c, h)]] });
+}
+// ---------- student cards
+const makeCards = c => step({ title: 'Who needs a card?', say: 'For children, or anyone without an email address. One name on each line, first names only. Your school must have the parents’ consent where the law asks for it.', field: { rows: 6, spellcheck: false, autocomplete: 'off' }, buttons: [['Make the cards', async t => {
+  const names = t.split(/[\n,;，；、]+/).map(oneLine).filter(Boolean); if (!names.length) return 'Type at least one name.'; if (names.length > 60) return 'At most 60 names at once.';
+  const r = await Account.cards({ class: c.id, names }); if (r.bad) return `There are not enough free seats for ${plural(names.length, 'student')}.`; showCards(c, r.cards, names.length - r.cards.length);
+}, true], toClass(c)] });
+const spaced = code => code.replace(/(.{4})(?=.)/g, '$1 ');
+function showCards(c, list, lost = 0) {
+  refresh = null; view('teach'); menus(); scrollTo(0, 0); fill($('tschools')); fill($('tclasses'));
+  const site = location.href.split('#')[0].replace(/^https?:\/\//, '').replace(/index\.html$/, '');
+  $('tbody').replaceChildren(el('h2', { textContent: list.length > 1 ? plural(list.length, 'student card') : 'Student card' }), el('p', { className: 'noprint', textContent: `Print them or copy them now. The codes are shown only once.${lost ? ` ${plural(lost, 'card')} could not be made. Try those again.` : ''}` }),
+    el('div', { className: 'row noprint' }, btn('Print', () => print(), 'main'), btn('Copy all', async e => { const b = e.currentTarget, ok = await copyText(list.map(k => `${k.name}\t${spaced(k.code)}`).join('\n')); b.textContent = ok ? 'Copied' : 'Copying failed'; }), btn('Done', () => { if (confirm('Did you print or copy the codes? They are shown only once.')) openTeach(school.id, c.id).catch(() => openMe()); })),
+    el('div', { className: 'cards' }, ...list.map(k => el('div', {}, el('b', { textContent: k.name }), el('span', { textContent: c.name }), el('code', { textContent: spaced(k.code) }), el('small', { textContent: `1. Open ${site}` }), el('small', { textContent: '2. Progress, “I have a student card”' }), el('small', { textContent: '3. Type the code. Do not show it to others.' })))));
+}
+// ---------- the page of whoever runs the site: which schools there are and what they have paid for
+async function openOwner() {
+  const list = await Account.rpc('all_schools'); if (!list.length) return openMe(); refresh = openOwner; area = 'me'; view('teach'); menus(); fill($('tschools')); fill($('tclasses'));
+  $('tbody').replaceChildren(el('h2', { textContent: plural(list.length, 'school') }), el('div', { className: 'lines' }, ...list.map(s => el('button', { onclick: () => setSeats(s) }, el('b', { textContent: s.name }), el('span', { textContent: s.contact || '' }), el('span', { textContent: `${s.used} of ${plural(s.seats, 'seat')}${s.until ? ', until ' + s.until : ''}` }), el('span', { textContent: `${plural(s.teachers, 'teacher')}, ${s.active} active this week` })))));
+}
+const setSeats = s => step({ title: `How many seats for “${s.name}”?`, say: `${plural(s.used, 'student')} now.`, field: { inputMode: 'numeric', maxLength: 6, value: s.seats }, buttons: [['Next', n => { if (!/^\d+$/.test(n)) return 'Type a number.';
+  step({ title: 'Paid until which day?', say: 'After it the free 30 seats count again. Nobody is thrown out.', field: { type: 'date', value: s.until || '' }, buttons: [['Save', async d => { if (!d) return 'Choose a day, or “No end”.'; await Account.rpc('set_seats', { school: s.id, seats: +n, until: d }); await openOwner(); }, true], ['No end', async () => { await Account.rpc('set_seats', { school: s.id, seats: +n, until: null }); await openOwner(); }], ['Back', () => setSeats(s)]] }); }, true], ['Back', () => openOwner()]] });
+// One student of the report, as numbers. Everything is cleaned first: it comes from someone else's browser
+function readStudent(r, today) {
+  const g = Progress.clean({ points: r.points, days: r.days, log: r.log }), week = []; let key = today; for (let i = 0; i < 7; i++, key = Progress.before(key)) week.unshift(g.days[key] ? g.days[key].p : 0);
+  const last = Object.keys(g.days).filter(k => k <= today).sort().pop(), away = last ? daysAway({ [last]: 1 }, today) : -1, ten = g.log.slice(-10);
+  return { id: r.student, name: String(r.name), points: g.points, week, sum: sum(week), away, last, log: g.log, right: ten.length ? Math.round(sum(ten.map(x => x.a)) / ten.length) : null, words: (Array.isArray(r.words) ? r.words : []).filter(w => typeof w == 'string' && HAN.test(w)) };
+}
+const ago = n => n < 0 ? 'Not started yet' : n == 0 ? 'Today' : n == 1 ? 'Yesterday' : n + ' days ago';
+const listOf = names => names.length > 4 ? names.slice(0, 3).join(', ') + ` and ${names.length - 3} more` : names.join(', ');
+async function showClass() {
+  const c = classes.find(x => x.id == cls), box = $('tbody');
+  let list, work, kids; try { [list, work, kids] = await Promise.all(['class_report', 'class_homework', 'class_cards'].map(f => Account.rpc(f, { class: c.id }))); } catch { if (c.id == cls) noAnswer(); return; }
+  if (c.id != cls || refresh != showTeach) return;                       // another class was chosen meanwhile
+  const today = Progress.day(Date.now()), all = list.map(r => readStudent(r, today)), did = all.filter(s => !s.away).length, gone = all.filter(s => s.away < 0 || s.away > 2);
+  const link = location.href.split('#')[0] + '#class=' + c.code, code = el('div', { className: 'code' }, el('div', {}, el('small', { textContent: 'Class code' }), el('b', { textContent: c.code })), el('button', { textContent: SEND + ' link for students', onclick: e => send(e.currentTarget, { title: c.name, url: link }) }));
+  const row = s => {
+    const sq = el('span', { className: 'week' }, ...s.week.map((p, i) => el('i', { className: (p ? 'on' : '') + (i == 6 ? ' today' : '') }))); sq.setAttribute('role', 'img'); sq.setAttribute('aria-label', `Practised on ${s.week.filter(Boolean).length} of the last 7 days`);
+    const names = s.log.slice(-5).reverse().map(x => { const p = PASSAGES.find(p => p.id == x.id); return el('li', {}, p ? el('span', zh(st.trad ? p.titleT : p.title)) : 'A page of their own', `, ${EX[ORDER[x.ex]].toLowerCase()}: ${x.a}% right`); });
+    return el('details', { className: 'pupil' }, el('summary', {}, el('b', { textContent: s.name }), sq, el('span', { textContent: ago(s.away) }), el('span', { textContent: s.right == null ? '–' : s.right + '% right' }), el('span', { textContent: plural(s.sum, 'point') + ' this week' })),
+      el('div', {}, ...(names.length ? [el('h3', { textContent: 'Last exercises' }), el('ul', {}, ...names)] : [el('p', { textContent: 'No finished text yet.' })]), ...(s.words.length ? [el('h3', { textContent: 'Missed words' }), wordChips(s.words.slice(0, 20).map(w => [w]))] : []),
+        ...(kids.includes(s.id) ? [btn('New card', () => tryDo(`Make a new card for ${s.name}? The old code stops working.`, async () => { const { code } = await Account.cards({ class: c.id, student: s.id }); showCards(c, [{ name: s.name, code }]); }))] : []),
+        el('button', { textContent: 'Remove from the class', onclick: async () => { if (!confirm(kids.includes(s.id) ? `Remove ${s.name} from “${c.name}”? A student card without a class is deleted, with all its progress.` : `Remove ${s.name} from “${c.name}”? Their progress stays theirs.`)) return; try { await Account.rpc('remove_student', { class: c.id, student: s.id }); } catch { alert(LINE.server); } showClass(); } })));
+  };
+  const count = {}; for (const s of all) for (const w of new Set(s.words)) count[w] = (count[w] || 0) + 1;
+  const hard = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 12), open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
+  const rows = all.map(s => { const d = row(s); d.dataset.id = s.id; d.open = open.has(s.id); return d; });
+  box.replaceChildren(...(all.length ? [el('h2', { textContent: `${did} of ${all.length} practised today` }), ...(gone.length ? [el('p', { className: 'soft', textContent: `Not seen for 3 days or more: ${listOf(gone.map(s => s.name))}.` })] : [])] : [el('h2', { textContent: 'No students yet' }), el('p', { className: 'soft', textContent: 'Send the link, or write the code on the board. Students find “Join a class” under Progress. Children without an email address need student cards.' })]), code, ...homeworkPart(c, work, all),
+    ...(all.length ? [el('div', { id: 'pupils' }, ...rows)] : []), ...(hard.length ? [el('h2', { textContent: 'Words the class misses' }), wordChips(hard)] : []),
+el('div', { className: 'row foot' }, ...(all.length ? [btn('Save as a table', () => saveTable(c, all, today, work))] : []), btn('Make student cards', () => makeCards(c)), btn('Teachers', () => tryDo('', () => classTeachers(c))), btn('Delete this class', () => tryDo(kids.length ? `Delete “${c.name}”? ${plural(kids.length, 'student card')} and all their progress are deleted too.` : `Delete “${c.name}”? The students keep their progress.`, async () => { await Account.rpc('end_class', { class: c.id }); cls = ''; await openTeach(); }), 'plain')));
+}
+const wordChips = list => el('div', { className: 'chips' }, ...list.map(([w, n]) => el('span', {}, el('b', zh(w)), meaning(w) ? ' ' + meaning(w).split(';')[0] : '', n ? el('small', { textContent: ' ' + plural(n, 'student') }) : '')));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('teach').hidden && refresh) refresh(); });
+$('unteach').onclick = () => { if (refresh || confirm('Did you print or copy the codes? They are shown only once.')) refresh ? openMe() : openTeach().catch(() => openMe()); };
+function openPrivacy() { const o = window.OWNER; $('owner').textContent = o ? `This site is run by ${o.name}. Write to ${o.mail}.` : ''; view('privacy'); menus(); scrollTo(0, 0); $('privacyh').focus({ preventScroll: true }); }
+$('unprivacy').onclick = () => goHome('learn'); $('toprivacy').onclick = openPrivacy;
+$('unaccount').onclick = closeAccount;
+async function openStop() {
+  const m = /^#stop=([\da-f-]{36})/.exec(location.hash); if (!m || !window.Account) return;
+  try { history.replaceState(history.state, '', location.href.split('#')[0]); } catch {}
+  const ok = await Account.stop(m[1]); step({ title: ok ? 'No more reminders' : 'That did not work', say: ok ? 'You can turn them on again under Progress.' : LINE.server, buttons: [['Go to practice', closeAccount, true]] });
+}
+ready(() => { if (!window.Account) return; Account.start({ get: share, put: take, clear: emptyDevice, changed: () => { if (!$('me').hidden) showAccount(); else if (!$('home').hidden) menus(); } }); renew(); openStop(); openClass(); });
 
 // ---------- links and results to send
 async function copyText(s) {
@@ -1089,7 +1387,7 @@ $('gquit').onclick = () => { if (!game || !game.quit()) openGames(); };         
 $('gother').onclick = () => openGames();
 $('savecopy').onclick = saveCopy;
 $('loadcopy').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadCopy(f); e.target.value = ''; });
-addEventListener('hashchange', () => withWords(openLink));
+addEventListener('hashchange', () => { withWords(openLink); openStop(); openClass(); });
 // The site is open in two tabs: take over what the other one saved
 addEventListener('storage', e => { if (e.key == KEY || e.key == PAGES) sync(); });
 addEventListener('pageshow', e => { if (e.persisted) sync(); });       // Back brings an old copy of the page
@@ -1098,7 +1396,7 @@ function sync() {
   if (saved) st = Object.assign(tidy(saved), { id, ex, trad, letters, pinyin, aloud, size, from, mode });
   Sound.on = st.sound; pages = tidyPages(fetchSaved(PAGES) || pages); renew();
 }
-function renew() { if (!game) area == 'me' ? openMe() : menus(); }
+function renew() { if (!game) area == 'me' && $('teach').hidden ? openMe() : menus(); }
 
 // ---------- start: a link, else where the student stopped
 // A new day does not start with the exercise that is finished already, but with the next one of that text, then with the next text
