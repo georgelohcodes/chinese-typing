@@ -1,7 +1,8 @@
 const VERSION = 'dev';
 const READER = VERSION;
 // bundle.js puts a hash of all files in line 1 and a hash of the ocr folder in line 2. With 'dev' a saved copy is only used when the network fails.
-// The page and its small files: network first, then the saved copy. Each release is saved whole, so old and new files never mix.
+// The page and its small files: the saved copy at once, so that opening never waits for the network. A new release is saved whole in the
+// background, so old and new files never mix; offline.js then shows it. Before the first copy, and with 'dev': network first.
 // The photo reader's big files: saved when first used, then served from the saved copy until a release changes them.
 const HOME = registration.scope, OURS = 'typing ' + HOME + ' ', SMALL = OURS + 'small ' + VERSION, BIG = OURS + 'big ' + READER;
 const PAGE_WAIT = 3000, FILE_WAIT = 30000;   // ms before the saved copy is used on a bad connection
@@ -70,6 +71,7 @@ async function big(key) {
 
 async function small(e, r, key) {
   const page = r.mode == 'navigate';
+  if (VERSION != 'dev') { const copy = await saved(SMALL, key); if (copy) return copy; }
   if (fromCopy.has(e.clientId)) { const copy = await saved(SMALL, key); if (copy) return copy; }
   const net = get(r.url, r.redirect);
   e.waitUntil(net.then(async res => {

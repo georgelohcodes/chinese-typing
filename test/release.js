@@ -149,7 +149,7 @@ async function tour(b, name, url, view, game, more) {
     await check('folder: a new release while the old page is open', async () => {
       const had = await progress(p); await p.click('[data-area=learn]'); await p.click('[data-id="1-1"]'); await tap(p, 'letters'); await p.focus('#box'); const all = await letters(p); await p.keyboard.type(all.slice(0, 40));
       s.dir = path.join(copy, 'dist/site');
-      const q = await c.newPage(); q.setDefaultTimeout(WAIT); await q.goto(s.url); await loaded(q); await oddThere(q);
+      const q = await c.newPage(); q.setDefaultTimeout(WAIT); await q.goto(s.url); await q.waitForFunction(() => window.ODD); await loaded(q); await oddThere(q);      // it opens from the old copy and turns into the new one by itself
       await p.bringToFront(); await p.focus('#box'); await p.keyboard.type(all.slice(40)); await over(p); eq.equal(await p.evaluate(() => window.ODD), undefined); await p.evaluate(() => OCR.prepare());      // the old page still works
       const after = await progress(p); eq.deepEqual(after.pages, had.pages);
       const version = read(path.join(s.dir, 'sw.js')).split("'")[1], reader = read(path.join(s.dir, 'sw.js')).split("'")[3], saved = () => p.evaluate(async () => (await caches.keys()).map(k => k.split(' ').slice(-2).join(' ')).sort());

@@ -48,7 +48,7 @@ async function open(n, damage) {
 }
 const visit = async (p, s, more = '') => { await p.goto('about:blank'); await p.goto(s.url + more); };
 const first = async (p, s) => { await visit(p, s); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 8000 }); };
-const names = p => p.evaluate(async () => (await caches.keys()).map(k => k.split(' ').slice(2).join(' ')).sort());
+const names = p => p.evaluate(async () => (await caches.keys()).map(k => k.split(' ').slice(2).join(' ')).sort()).catch(e => { if (/context|navigation/i.test(e.message)) return ['reloading']; throw e; });
 // Loads a big file the way the photo reader does
 const big = p => p.evaluate(() => new Promise(ok => { delete window.FAKE; const s = document.createElement('script'); s.src = 'ocr/fake.js'; s.onload = () => ok(window.FAKE ? window.FAKE.length : 'broken'); s.onerror = () => ok('error'); document.head.append(s); }));
 const isSaved = (p, f) => p.evaluate(async f => !!await caches.match(new URL(f, location.origin + '/typing/').href), f);
@@ -72,9 +72,15 @@ const checks = [
     }
     eq.ok(!(await p.evaluate(async () => { const all = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) all.push(r.url); return all.join(); })).match(/[?#]/), 'a query or # part was saved');
   }, sw('(url.origin + url.pathname)', 'r.url')],
-  ['a changed file is seen on the next visit', async (p, s) => {
-    await first(p, s); edit(s.dir, 'engine.js', t => t + '\nwindow.CHANGED = 1;'); await visit(p, s); eq.equal(await p.evaluate(() => window.CHANGED), 1);
-  }, sw("if (fromCopy.has(e.clientId))", 'if (true)')],
+  ['the second visit does not wait for the network', async (p, s) => {
+    await first(p, s); s.how['*'] = 'slow'; const t = Date.now(); await visit(p, s); eq.ok(await p.evaluate(() => PASSAGES.length)); eq.ok(Date.now() - t < 1500, 'took ' + (Date.now() - t));
+  }, sw("if (VERSION != 'dev') { const copy = await saved(SMALL, key); if (copy) return copy; }", '')],
+  ['a new release shows by itself, but not once the student has begun', async (p, s) => {
+    await first(p, s); edit(s.dir, 'engine.js', t => t + '\nwindow.CHANGED = 1;'); release(s.dir, 'r2'); await visit(p, s); await p.waitForFunction(() => window.CHANGED == 1);
+    edit(s.dir, 'engine.js', t => t + '\nwindow.CHANGED = 2;'); release(s.dir, 'r3'); await visit(p, s); await p.keyboard.press('Shift');
+    for (let i = 0; i < 40 && (await names(p)).join() != 'small r3'; i++) await sleep(100);
+    await sleep(400); eq.equal(await p.evaluate(() => window.CHANGED), 1); await visit(p, s); eq.equal(await p.evaluate(() => window.CHANGED), 2);
+  }, ['offline.js', s => s.replace('if (!begun) location.reload();', '')]],
   ['a new release: old copies go, the new one works without internet', async (p, s) => {
     await first(p, s); eq.equal(await big(p), 4e5); eq.deepEqual(await names(p), ['big r1', 'small r1']);
     edit(s.dir, 'engine.js', t => t + '\nwindow.CHANGED = 1;'); release(s.dir, 'r2'); await visit(p, s);
@@ -97,9 +103,9 @@ const checks = [
   }, sw(/async function get\(url, redirect\) \{[^]*?\n\}/, `async function get(url) { const r = (await fetch(url)).body.getReader(), got = [];
     try { for (let x; !(x = await r.read()).done;) got.push(x.value); } catch {} return new Response(new Blob(got), {headers: {'content-type': 'text/javascript'}}); }`)]),
   ['a release that breaks off leaves the old copy whole', async (p, s) => {
-    await first(p, s); edit(s.dir, 'index.html', t => t.replace('<body>', '<body data-new>')); release(s.dir, 'r2'); s.how['engine.js'] = 'cut'; await visit(p, s); await sleep(1200);
+    await first(p, s); edit(s.dir, 'index.html', t => t.replace('<body>', '<body data-new>')); release(s.dir, 'r2'); s.how['engine.js'] = 'cut'; const n = s.count['engine.js']; await visit(p, s); for (let i = 0; i < 60 && s.count['engine.js'] == n; i++) await sleep(100); eq.ok(s.count['engine.js'] > n, 'the new release was not tried'); await sleep(900);
     eq.deepEqual(await names(p), ['small r1']); await s.off(); await visit(p, s); eq.equal(await p.evaluate(() => document.body.hasAttribute('data-new')), false); await typeAll(p);
-  }, sw("VERSION == 'dev' || !await saved(SMALL, key)", 'true')],
+  }, sw("if (err.name != 'QuotaExceededError') throw err;", 'return;')],
   ['a file the page does not name is saved when it is first used', async (p, s) => {
     await first(p, s); fs.writeFileSync(path.join(s.dir, 'later.txt'), 'later'); const read = () => p.evaluate(async () => (await fetch('later.txt')).text());
     eq.equal(await read(), 'later'); await sleep(300); await s.off(); await visit(p, s); eq.equal(await read(), 'later');
@@ -111,7 +117,7 @@ const checks = [
   ['a very slow or broken server: the saved copy after 3 seconds', async (p, s) => {
     await first(p, s); s.how['*'] = 'slow'; const t = Date.now(); await visit(p, s); eq.ok(await p.evaluate(() => PASSAGES.length)); eq.ok(Date.now() - t < 5000, 'took ' + (Date.now() - t));
     s.how['*'] = 'down'; await visit(p, s); eq.ok(await p.evaluate(() => PASSAGES.length));
-  }, sw('PAGE_WAIT = 3000', 'PAGE_WAIT = 60000')],
+  }, ['sw.js', s => s.replace('PAGE_WAIT = 3000', 'PAGE_WAIT = 60000').replace("if (VERSION != 'dev') { const", 'if (false) { const')]],
   ['storage full: the site and the photo reader still work', async (p, s, c) => {
     const cdp = await c.newCDPSession(p), quota = quotaSize => cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(s.url).origin, quotaSize });
     await first(p, s); await quota(1); eq.equal(await big(p), 4e5); eq.equal(await isSaved(p, 'ocr/fake.js'), false); await visit(p, s); await typeAll(p);
