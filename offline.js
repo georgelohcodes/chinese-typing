@@ -7,11 +7,6 @@ window.Offline = (() => {
     const start = () => navigator.serviceWorker.register('sw.js').catch(() => {});
     document.readyState == 'complete' ? start() : addEventListener('load', start);
   }
-  // A new release was saved while this page opened from the old copy: show it now, but never once the student has begun
-  if (worker && navigator.serviceWorker.controller) {
-    let begun = false; for (const n of ['pointerdown', 'keydown', 'input']) addEventListener(n, () => begun = true, { capture: true, once: true });
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!begun) location.reload(); }, { once: true });
-  }
   const me = {
     onchange: null,   // called when canInstall() may have changed
 
