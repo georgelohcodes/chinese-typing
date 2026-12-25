@@ -2,6 +2,14 @@
 // points and seals in progress.js. Keep the function wrapper: Safari 16 cannot run this file in a bare block.
 (() => {
 const { Typer, score, drill, HAN, gaps, results, updateBook, review } = Engine;
+// This page opened from the saved copy, and a new release was saved meanwhile: show it now, but never once the student has begun.
+// It stands here, in the first script, because offline.js comes so late that the signal can be over.
+try {
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+    let begun = false; for (const n of ['pointerdown', 'keydown', 'input']) addEventListener(n, () => begun = true, { capture: true, once: true });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!begun) location.reload(); }, { once: true });
+  }
+} catch {}
 const $ = id => document.getElementById(id);
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const press = (e, on) => { e.setAttribute('aria-pressed', !!on); return e; };

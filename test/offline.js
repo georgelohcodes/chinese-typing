@@ -80,7 +80,7 @@ const checks = [
     edit(s.dir, 'engine.js', t => t + '\nwindow.CHANGED = 2;'); release(s.dir, 'r3'); await visit(p, s); await p.keyboard.press('Shift');
     for (let i = 0; i < 40 && (await names(p)).join() != 'small r3'; i++) await sleep(100);
     await sleep(400); eq.equal(await p.evaluate(() => window.CHANGED), 1); await visit(p, s); eq.equal(await p.evaluate(() => window.CHANGED), 2);
-  }, ['offline.js', s => s.replace('if (!begun) location.reload();', '')]],
+  }, ['app.js', s => s.replace('if (!begun) location.reload();', '')]],
   ['a new release: old copies go, the new one works without internet', async (p, s) => {
     await first(p, s); eq.equal(await big(p), 4e5); eq.deepEqual(await names(p), ['big r1', 'small r1']);
     edit(s.dir, 'engine.js', t => t + '\nwindow.CHANGED = 1;'); release(s.dir, 'r2'); await visit(p, s);
