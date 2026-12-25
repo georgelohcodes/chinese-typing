@@ -53,9 +53,11 @@ Needs Docker. No account, no cost, and no mail leaves the computer.
 3. To click through it: put the printed line into `config.js`, open the site from a local web server, and take the code from the mailbox. Do not commit that line.
 4. `npm run server -- stop` stops it.
 
+`npm run world` plays six weeks with 389 made-up students, their teachers and schools against a small real server with a movable clock, and counts every number a second time (2 minutes; needs Docker once, Postgres 16 and `libfaketime`). `npm run cast -- --shots=FOLDER` does the same with nine people in a real browser and saves pictures (5 minutes). How often people come and what they get wrong is assumed in `test/world/people.js`: it is no forecast.
+
 ### Put it online
 
-Done on 25 December 2026: 1 to 6. Step 2 uses Gmail (about 500 mails a day), so `MAIL_KEY` and `MAIL_FROM` are not set and reminders come as notifications only, not by mail. Do step 2 before step 3: on the free plan Supabase refuses the mail text without an own mail service. Not done: 7.
+Done on 25 December 2026: 1 to 6. Step 2 uses Gmail (about 500 mails a day), so `MAIL_KEY` and `MAIL_FROM` are not set and reminders come as notifications only. The site offers reminders by mail only with `mail: true` in `config.js`: add it when those two are set. Do step 2 before step 3: on the free plan Supabase refuses the mail text without an own mail service. Not done: 7.
 
 `PUSH_PUBLIC` is `BOWMx2KZARMZ1dGXjeEs4P7sc-1Q8UR-PW5a0WCGcxObKrbb5_2530FYw7ZEEnYHIVf03AXjgwUV_ZadlGZDFAM`.
 

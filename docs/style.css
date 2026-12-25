@@ -244,6 +244,6 @@ body:not(.focus):not(.playing){padding-bottom:calc(68px + env(safe-area-inset-bo
 @media(max-width:700px){.pupil summary,.task summary{grid-template-columns:1fr auto;padding:12px 2px}.pupil summary>span:nth-child(n+3){font-size:15px;color:var(--soft)}.pupil summary>span:nth-child(5){grid-column:1/-1}}
 .pupil{max-width:none;padding:0}.pupil summary{font-weight:500}.pupil summary b,.lines b{font-weight:800}.pupil summary>span{white-space:nowrap}
 #teach .seg [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
-@media(min-width:701px){.lines>div{grid-template-columns:minmax(0,1.3fr) minmax(0,2.4fr) minmax(0,.7fr) minmax(0,1.6fr)}}
+@media(min-width:701px){.lines>button{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.5fr)}.lines>div{grid-template-columns:minmax(0,1.3fr) minmax(0,2.4fr) minmax(0,.7fr) minmax(0,1.6fr)}}
 #toprivacy,#tbody .plain,#groups .plain{display:inline-block;min-height:44px;min-width:44px;padding:10px 4px;margin-left:-4px}
 #tbody .last{display:block;margin-top:34px}#toprivacy{margin-left:0}

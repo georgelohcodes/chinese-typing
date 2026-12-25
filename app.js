@@ -1034,7 +1034,7 @@ const PRIVATE = 'Your email address, your points, stars, days and words, your se
 async function askCode(mail) {
   const bad = await Account.code(mail); if (bad) return LINE[bad];
   step({ title: 'Type the code from the mail', say: `We sent 6 digits to ${mail}. No mail? Look in the spam folder.`, field: { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 12, auto: /^(\d\s*){6}$/ },
-    buttons: [['Sign in', async c => { c = c.replace(/\D/g, ''); if (c.length != 6) return 'The code has 6 digits.'; const bad = await Account.enter(mail, c); if (bad) return LINE[bad]; const go = after; after = null; if (go) return go(); Account.me.remind || way() == 'no' ? closeAccount() : askTime(true); }, true],
+    buttons: [['Sign in', async c => { c = c.replace(/\D/g, ''); if (c.length != 6) return 'The code has 6 digits.'; const bad = await Account.enter(mail, c); if (bad) return LINE[bad]; const go = after; after = null; if (go) return go(); Account.me.remind || !canRemind() ? closeAccount() : askTime(true); }, true],
       ['Send a new code', async () => { const bad = await Account.code(mail); return bad ? LINE[bad] : 'A new code is on its way.'; }], ...(Account.me ? [] : [['Another address', () => askEmail(mail)]])] });
 }
 // A child signs in with the code on the card. On a school's device the last child's work may still be there
@@ -1045,6 +1045,8 @@ const askCard = () => step({ title: 'What is the code on your card?', say: 'It h
   step({ title: 'Who did the practice on this device?', say: `There are ${plural(st.game.points, 'point')} here without an account.`, buttons: [['It was me. Keep it', () => enter(false)], ['Somebody else. Start new', () => enter(true)]] });
 }, true], ['Back', () => closeAccount()]] });
 const way = () => Account.way();
+// Reminders by email need a mail service on the server (mail: true in config.js). Without it they are never offered
+const byMailToo = () => !!(window.SERVER && SERVER.mail), canRemind = () => way() == 'push' || byMailToo() && way() != 'no';
 // The same time tomorrow is when most people are free again. first: right after signing in
 function askTime(first) {
   const r = Account.me && Account.me.remind, d = new Date(), w = way(), mail = w != 'push', two = n => String(n).padStart(2, '0');
@@ -1052,11 +1054,12 @@ function askTime(first) {
   const set = byMail => async at => {
     if (!/^\d\d:\d\d/.test(at)) return 'Choose a time.';
     const got = await Account.remind(at.slice(0, 5), byMail); if (got == 'push' || got == 'mail') { done(); return; }
-    askTime(first); $('amsg').textContent = 'No notifications, then. You can have the reminder by email.';
+    askTime(first); if (byMailToo()) $('amsg').textContent = 'No notifications, then. You can have the reminder by email.';
   };
-  const done = () => first ? closeAccount() : openMe();
+  const done = () => first ? closeAccount() : openMe(), none = ['No more reminders', async () => { await Account.noReminder(); done(); }];
+  if (mail && !byMailToo()) return step({ title: w == 'home' ? 'Reminders need the app on your home screen' : 'Notifications are blocked', say: w == 'home' ? 'Tap Share, then Add to Home Screen. Open the app from there, sign in and choose a time.' : 'Allow notifications for this site in your browser’s settings, then choose a time here.', buttons: [[first ? 'Go to practice' : 'Back', done, true], ...(r ? [none] : [])] });
   step({ title: first ? 'You are signed in. Shall we remind you each day?' : 'When shall we remind you?', say: ['At most once a day, and never on a day you have practised. ' + why], field: { type: 'time', value: r ? r.at : two(d.getHours()) + ':' + two(d.getMinutes() - d.getMinutes() % 5) },
-    buttons: [[mail ? 'Remind me by email' : 'Remind me', set(mail), true], r ? ['No more reminders', async () => { await Account.noReminder(); done(); }] : [first ? 'No, thanks' : 'Back', done]] });
+    buttons: [[mail ? 'Remind me by email' : 'Remind me', set(mail), true], r ? none : [first ? 'No, thanks' : 'Back', done]] });
 }
 function showAccount() {
   const m = window.Account && Account.me; $('mine').hidden = !window.Account || !m && young();

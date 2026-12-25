@@ -23,5 +23,5 @@ async function start() {
 module.exports = { status, start };
 if (require.main == module) (async () => {
   if (process.argv[2] == 'stop') return console.log((supabase('stop', ...(process.argv[3] == 'wipe' ? ['--no-backup'] : [])).stderr || 'Stopped.').trim().slice(-200));
-  const s = await start(); console.log(`window.SERVER = ${JSON.stringify({ url: s.url, key: s.key, push: s.env.PUSH_PUBLIC })};\nMailbox: ${s.mail}`);
+  const s = await start(); console.log(`window.SERVER = ${JSON.stringify({ url: s.url, key: s.key, push: s.env.PUSH_PUBLIC, mail: true })};\nMailbox: ${s.mail}`);
 })().catch(e => { console.error(e.message); process.exit(1); });
