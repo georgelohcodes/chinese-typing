@@ -204,6 +204,30 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
         return bad.slice(0, 10);
       }), []);
     }],
+    ['rain by level: only words of that level, all can be read and typed', PC, async (p, h) => {
+      eq.deepEqual(await p.evaluate(() => {
+        const bad = [];
+        for (let l = 1; l <= 7; l++) for (const trad of [false, true]) {
+          const all = Games.levelWords({ level: l, trad }, 1e5);
+          if (all.length < (trad ? 60 : HSK[l].split(' ').length)) bad.push(`HSK ${l} ${trad} has only ${all.length}`);
+          for (const w of all) if (Lesson.known(w.k) != l || w.p.length != [...w.z].length || w.p.some(x => !/^[a-z]+$/.test(Engine.plain(x))) || !w.en) bad.push(l + ' ' + w.z + ' ' + w.p);
+        }
+        return bad.slice(0, 10);
+      }), []);
+      await p.evaluate(() => { window.six = Games.levelWords({ level: 6 }); }); eq.ok(await p.evaluate(() => six.length >= 80));
+      eq.ok(await p.evaluate(() => Games.levelWords({ level: 6 }).map(w => w.z).join() != six.map(w => w.z).join()), 'new words each round');
+    }],
+    ['rain on the site: the level is kept to, cleared, and leads to the next', PC, async (p, h) => {
+      await p.reload(); await p.waitForFunction(() => window.Games && window.HSK); await h.wait(500);
+      await p.click('[data-area=games]'); await p.click('#gfrom button:nth-child(5)'); await p.click('#glist .main'); await h.wait(100);
+      while (!await p.isVisible('#gover')) {
+        const f = await h.falling(); if (!f.length) { await h.wait(200); continue; }
+        for (const w of f) eq.equal(await p.evaluate(w => Lesson.known(w), w), 5, w); await h.type(f[0]);
+      }
+      eq.equal(await p.textContent('#goh'), 'HSK 5 cleared'); await h.snap('rain-cleared'); await p.click('#gup'); eq.equal(await p.evaluate(w => Lesson.known(w), (await h.until(1))[0]), 6);
+      await h.wait(9500); eq.match(await p.textContent('.g-now > i'), /\p{L}/u, 'the pinyin helps'); await p.click('#gquit');
+      if (await p.isVisible('#gother')) await p.click('#gother'); await p.click('#gfrom button:nth-child(5)'); eq.match(await p.textContent('#glist .game'), /HSK 5 cleared/); await h.snap('rain-menu');
+    }],
     ['quit(): what was played counts, else it says no', PHONE, async (p, h) => {
       const quit = () => p.evaluate(() => g.quit());
       await h.start('rain', { words: THREE }); await h.open(); await h.until(1); eq.equal(await quit(), false); eq.equal(await h.ended(), null);

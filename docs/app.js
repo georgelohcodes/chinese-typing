@@ -769,9 +769,9 @@ function deletePage(page) {
 // ---------- games
 let game = null;
 function stopGame() { if (game) { game.stop(); game = null; } document.body.classList.remove('playing'); $('stage').replaceChildren(); $('stage').hidden = $('gquit').hidden = true; }
-function gameWords(from) {
+function gameWords(from, name) {
   if (from == 'book') return Object.entries(st.book).map(([z, e]) => ({ z, k: Lesson.simple(z), p: e.p, en: meaning(z) }));
-  if (from != 'mine') return Games.words({ level: from, trad: st.trad });
+  if (from != 'mine') return (name == 'rain' ? Games.levelWords : Games.words)({ level: from, trad: st.trad });
   const all = new Map;
   for (const page of pages) for (const p of partsOf(page)) {
     const s = [...p.s], k = [...p.k], words = {};
@@ -780,30 +780,40 @@ function gameWords(from) {
   }
   return [...all.values()];
 }
+// The best result is kept for each level. A round of Word rain with all its words clears the level.
+const bestIn = (name, from) => st.top[name + '-' + from] || 0;
+const fromName = from => from == 'mine' ? 'My pages' : from == 'book' ? 'Missed words' : 'HSK ' + levelName(from);
+function bestText(g, from) {
+  const n = bestIn(g.name, from);
+  return !n ? g.keyboard ? 'Uses your keyboard.' : 'No keyboard needed.' : g.name == 'rain' && n >= Games.goal ? fromName(from) + ' cleared' : `Your best in ${fromName(from)}: ${n}`;
+}
 function openGames() {
   area = 'games'; view('play'); $('gmenu').hidden = false; $('gover').hidden = true; menus();
   const from = st.from || level;
-  const choices = [...LEVELS.map(l => [l, 'HSK ' + levelName(l)]), ['mine', 'My pages'], ['book', 'Missed words']];
+  const choices = [...LEVELS, 'mine', 'book'].map(v => [v, fromName(v)]);
   fill($('gfrom'), ...choices.map(([v, name]) => press(el('button', { textContent: name, onclick: () => { st.from = v; save(); openGames(); } }), v == from)));
-  const enough = gameWords(from).length >= 3;
+  const enough = LEVELS.includes(from) || gameWords(from).length >= 3;
   $('gneed').hidden = enough; $('gneed').textContent = from == 'mine' ? pages.length ? 'Your pages have too few words for a game. Add another page.' : 'Add a page first. Then you can play with its words.' : 'You need three missed words to play.';
-  $('glist').replaceChildren(...Games.list.map(g => el('div', { className: 'game' }, seal(g.zh, 'large'), el('div', {}, el('h3', { textContent: g.title }), el('p', { textContent: g.about }), el('p', { className: 'soft', textContent: st.top[g.name] ? 'Your best: ' + st.top[g.name] : g.keyboard ? 'Uses your keyboard.' : 'No keyboard needed.' }), el('button', { className: 'main', textContent: 'Play', disabled: !enough, onclick: () => playGame(g.name) })))));
+  $('glist').replaceChildren(...Games.list.map(g => el('div', { className: 'game' }, seal(g.zh, 'large'), el('div', {}, el('h3', { textContent: g.title }), el('p', { textContent: g.about }), el('p', { className: 'soft', textContent: bestText(g, from) }), el('button', { className: 'main', textContent: 'Play', disabled: !enough, onclick: () => playGame(g.name) })))));
 }
 function playGame(name) {
-  const words = gameWords(st.from || level);
+  const words = gameWords(st.from || level, name);
   if (words.length < 3) return openGames();
   view('play'); $('gmenu').hidden = $('gover').hidden = true; $('stage').hidden = $('gquit').hidden = false; document.body.classList.add('playing'); fit(); scrollTo(0, 0);
   game = Games.start(name, { root: $('stage'), words, letters: st.letters, trad: st.trad, play: Sound.play, onLetters: () => { st.letters = true; save(); }, onEnd: r => gameOver(name, r) });
 }
 function gameOver(name, r) {
   stopGame();
-  const had = st.book, best = st.top[name] || 0;
+  const had = st.book, from = st.from || level, best = bestIn(name, from);
   st.book = updateBook(had, r.results, Date.now()); st.words = Progress.learn(st.words, r.results);
   const was = Progress.next(st.game), fixed = cleared(had, r.results), { state, won } = Progress.add(st.game, { kind: name, right: r.right, run: r.run, fixed });
-  st.game = state; if (r.right > best) st.top[name] = r.right;
+  st.game = state; if (r.right > best) st.top[name + '-' + from] = r.right;
   save(); menus();
   const g = Games.list.find(g => g.name == name);
-  $('goh').textContent = r.right > best && best ? 'New best' : g.title;
+  const clear = name == 'rain' && LEVELS.includes(from) && r.right >= Games.goal, up = clear && LEVELS[LEVELS.indexOf(from) + 1];
+  $('goh').textContent = clear ? fromName(from) + ' cleared' : r.right > best && best ? 'New best' : g.title;
+  $('gup').hidden = !up; $('gup').textContent = up ? 'Play ' + fromName(up) : ''; $('gup').onclick = () => { st.from = up; save(); playGame(name); };
+  $('gagain').className = up ? '' : 'main';
   $('gright').textContent = r.right; $('grun').textContent = r.run; $('gbest').textContent = Math.max(best, r.right);
   if (won.why.length == 1) won.why = [];      // the number is there already, as words right
   $('gwon').replaceChildren(...wonView(won)); $('gnear').replaceChildren(...nearView(was));

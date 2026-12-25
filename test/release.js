@@ -78,7 +78,7 @@ async function openGame(p, n) { await p.click('[data-area=games]'); await p.clic
 const gameOver = async p => { await p.waitForSelector('#gover:not([hidden])'); const n = +await p.textContent('#gright'); eq.ok(n > 9, 'only ' + n + ' words right'); return n + ' words right'; };
 async function rain(p) {      // type the words that fall
   await tap(p, 'letters'); await openGame(p, 0);
-  const say = await p.evaluate(() => Object.fromEntries(Games.words({ level: 1 }).map(w => [w.z, w.p.map(Engine.plain).join('')])));
+  const say = await p.evaluate(() => Object.fromEntries(Games.levelWords({ level: 1 }, 1e5).map(w => [w.z, w.p.map(Engine.plain).join('')])));
   for (const t = Date.now(); Date.now() - t < 45000 && await p.isHidden('#gover'); await sleep(20)) {
     const z = await p.evaluate(() => (document.querySelector('.g-word.g-now .g-face') || {}).textContent); if (z) await p.keyboard.type(say[z]);
   }

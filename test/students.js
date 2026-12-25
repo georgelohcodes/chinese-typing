@@ -268,7 +268,7 @@ async function gameOver(s, name, right, run, words) {
 }
 async function rain(s) {
   await s.open(); await openGame(s, 0); const { p, u } = s, sound = {}, words = new Map; let right = 0, row = 0, run = 0, seen = 0;
-  for (const P of ALL) { const w = {}; P.w.forEach((k, i) => { if (P.p[i]) { const x = w[k] ||= ['', '']; x[0] += [...P.s][i]; x[1] += plain(P.p[i]); } }); for (const [z, y] of Object.values(w)) sound[z] ||= y; }
+  Object.assign(sound, await p.evaluate(l => Object.fromEntries(Games.levelWords({ level: l }, 1e5).map(w => [w.z, w.p.map(Engine.plain).join('')])), +s.where.slice(4)));
   await p.evaluate(() => { window.landed = []; new MutationObserver(all => { for (const { target: e } of all) if (e.classList.contains('g-lost') && !e.told) { e.told = true; landed.push(e.querySelector('.g-face').textContent); } }).observe(document.querySelector('.g-sky'), { subtree: true, attributes: true, attributeFilter: ['class'] }); });
   const see = async () => {
     const now = await p.evaluate(() => ({ landed, over: !!document.querySelector('.g-won') || !document.getElementById('gover').hidden, falling: [...document.querySelectorAll('.g-word:not(.g-hit):not(.g-lost) .g-face')].map(e => e.textContent) }));
