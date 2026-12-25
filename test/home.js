@@ -30,6 +30,14 @@ const CHECKS = {
     await p.reload(); await on('work'); eq.equal(await p.evaluate(() => window.on), undefined);
     await p.click('#back'); await on('home'); await p.click('#go'); await on('choose'); eq.equal(await p.getAttribute('[data-mode=speak]', 'aria-pressed'), 'true');
   },
+  'only choices that work: speak has no gaps, no keyboard, no reading aloud': async ({ p, on }) => {
+    const shown = async () => { await p.click('#options'); return p.locator('#opts button:visible').evaluateAll(l => l.map(b => b.dataset.ex || b.id).filter(Boolean)); };
+    await p.click('#go'); await p.click('[data-mode=speak]'); await on('work'); const speak = await shown(); for (const x of ['copy', 'gaps', 'recall', 'hanzi', 'letters', 'aloud', 'how']) eq.ok(!speak.includes(x), 'speak shows ' + x); eq.ok(speak.includes('pinyin'));
+    await p.click('#back'); await on('home'); await p.click('#go'); await p.click('[data-mode=both]'); await on('work'); const both = await shown(); eq.ok(!both.includes('gaps')); eq.ok(both.includes('letters'));
+    await p.click('#back'); await on('home'); await p.click('#go'); await p.click('[data-mode=type]'); await on('work'); eq.ok((await shown()).includes('gaps')); await p.click('[data-ex=gaps]'); await p.click('#back'); await on('home'); await p.click('#list button'); await on('choose'); eq.equal(await p.textContent('[data-mode=type] span'), 'Fill the gaps'); await p.click('[data-mode=type]');
+    await on('work'); await p.click('#options'); await p.click('#letters'); eq.equal(await p.locator('[data-ex=gaps]:visible').count(), 0); await p.click('#back'); await on('home');
+    await p.click('[data-area=games]'); await on('play'); eq.equal(await p.locator('#gfrom button').count(), 7); eq.equal(await p.locator('#play button:disabled').count(), 0);
+  },
   'both: read first, then type': async ({ p, on }) => { await p.click('#go'); await p.click('[data-mode=both]'); await on('work'); await p.waitForFunction(() => window.on == 1); eq.ok(await p.isVisible('#mic')); },
   'speak after "Fill the gaps": the whole text is there to read': async ({ p, on }) => {
     await p.click('#go'); await p.click('[data-mode=type]'); await p.click('#options'); await p.click('[data-ex=gaps]'); await p.waitForSelector('#sheet .hole'); eq.equal(await p.isVisible('#opts'), false);

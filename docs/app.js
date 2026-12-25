@@ -159,10 +159,10 @@ function menus() {
   const page = kind == 'page', trad = st.trad && (kind == 'book' || !P.own), ex = exercise(), mine = page ? starsOf(P.id) : [];
   for (const [id, v] of [['simp', !st.trad], ['trad', st.trad], ['hanzi', !st.letters], ['letters', st.letters], ['pinyin', st.pinyin], ['aloud', st.aloud]]) press($(id), v);
   for (const b of document.querySelectorAll('.sizes button')) press(b, b.dataset.size == st.size);
-  $('script').hidden = !page || !!P.own; $('aloud').hidden = !Sound.voice(st.trad);
-  $('exercises').hidden = !page;
-  fill($('exercises'), ...ORDER.map((k, i) => { const b = press(el('button', { disabled: st.letters && k != 'copy', onclick: () => setExercise(k) }, k == 'copy' && mode() == 'speak' ? 'Read it' : EX[k], mine[i] ? starRow(mine[i]) : ''), k == ex); b.dataset.ex = k; return b; }));
-  $('need').hidden = !st.letters || !page;
+  $('script').hidden = !page || !!P.own; $('aloud').hidden = mode() != 'type' || !Sound.voice(st.trad);      // the microphone would hear it
+  $('exercises').hidden = !page || onlyCopy();      // only what works now: a choice of one is no choice
+  fill($('exercises'), ...ORDER.map((k, i) => { const b = press(el('button', { onclick: () => setExercise(k) }, EX[k], mine[i] ? starRow(mine[i]) : ''), k == ex); b.dataset.ex = k; return b; }));
+  $('need').hidden = !st.letters || !page || mode() != 'type';
   $('work').dataset.mode = mode();
   document.documentElement.dataset.size = st.size;
   $('sheet').className = (trad ? 'trad ' : '') + (st.pinyin ? 'py' : '');
@@ -262,7 +262,7 @@ function openArea(a) {
   if (!P && document.readyState != 'complete') return ready(() => openArea(a));      // after the start
   if ((a == 'mine' || a == 'games') && !window.Lesson) return withWords(() => openArea(a));
   if (a == 'mine') { pages.forEach(partsOf); unfinished() ? addPage() : goHome('mine'); }
-  else if (a == 'book') toReview().length ? choose('Review', openBook) : openBook();
+  else if (a == 'book') toReview().length ? choose('Review', openBook, st.letters ? 'copy' : 'recall') : openBook();
   else if (a == 'games') openGames();
   else if (a == 'me') openMe();
   else goHome('learn');
@@ -477,12 +477,14 @@ function micView() {
 }
 // Every practice starts with one question: type, speak or both. Then there is only the text.
 let chosen = null;
-function choose(title, open) {
+function choose(title, open, ex = 'copy') {
   if (!window.Speech || !Speech.can) { open(); return focusBox(); }
   chosen = open; $('what').replaceChildren(typeof title == 'string' ? title : el('span', zh(st.trad ? title.titleT : title.title)));
+  // Say what each way leads to: reading aloud always has the whole text
+  const [type, speak] = $('mode').querySelectorAll('span'); type.textContent = ex == 'copy' ? 'Type what you read' : ex == 'gaps' ? 'Fill the gaps' : 'Type the characters from the pinyin'; speak.textContent = ex == 'copy' ? 'Read it aloud' : 'Read everything aloud, nothing is hidden';
   view('choose'); menus(); $('chooseh').focus({ preventScroll: true });
 }
-const practise = id => { const p = find(id); if (p) choose(p, () => load(id)); };
+const practise = id => { const p = find(id); if (p) choose(p, () => load(id), st.letters ? 'copy' : st.ex); };
 function setMode(m, late = false) {
   if (m != 'type' && !window.pinyinPro) return withWords(() => setMode(m, true));
   if (m != 'type') st.ex = 'copy';                 // a hidden character cannot be read aloud
@@ -639,10 +641,10 @@ function finish() {
   const stars = Progress.stars(typer.total, ix.length), more = Progress.toNext(typer.total, ix.length);
   $('endh').textContent = page ? race && record ? 'You beat your best' : GRADE[stars][1] : 'Finished';
   $('five').hidden = !page; $('five').replaceChildren(starRow(stars));
-  $('tip').textContent = race && page && s.cpm ? record ? `${plural(s.cpm - best, 'character')} a minute faster than before.` : s.cpm < best ? `${plural(best - s.cpm, 'character')} a minute slower than your best.` : 'Exactly as fast as your best.' : page ? more ? `For ${plural(Progress.stars(typer.total, ix.length - more), 'star')}, type ${plural(more, 'more character')} right first time, without a hint.` : 'No mistake and no hint.' : left ? plural(left, 'word') + ' left to review.' : 'Nothing left to review today.';
+  $('tip').textContent = race && page && s.cpm ? record ? `${plural(s.cpm - best, 'character')} a minute faster than before.` : s.cpm < best ? `${plural(best - s.cpm, 'character')} a minute slower than your best.` : 'Exactly as fast as your best.' : page ? more ? `For ${plural(Progress.stars(typer.total, ix.length - more), 'star')}, ${mode() == 'speak' ? 'read' : 'type'} ${plural(more, 'more character')} right first time, without a hint.` : 'No mistake and no hint.' : left ? plural(left, 'word') + ' left to review.' : 'Nothing left to review today.';
   if (page) $('tip').prepend(handIn(ORDER.indexOf(ex), state.log.length ? state.log[state.log.length - 1].a : 0));
   if (!kept) $('tip').textContent += ' This browser does not keep your progress. Use “Save a copy” under Progress.';
-  $('cpm').textContent = s.cpm || '–'; $('acc').textContent = s.accuracy + '%'; $('etime').textContent = clock(ms);
+  $('cpm').parentNode.hidden = mode() != 'type'; $('cpm').textContent = s.cpm || '–'; $('acc').textContent = s.accuracy + '%'; $('etime').textContent = clock(ms);
   $('cpmname').textContent = 'characters a minute' + (record && best ? ', new best' : best && ex == 'copy' ? `, best ${Math.max(best, s.cpm)}` : '');
   $('won').replaceChildren(...wonView(won)); $('near').replaceChildren(...nearView(was));
   $('missed').replaceChildren(...wordList(ix.map(wordText)));
@@ -890,12 +892,11 @@ function bestText(g, from) {
 }
 function openGames() {
   area = 'games'; view('play'); $('gmenu').hidden = false; $('gover').hidden = true; menus();
-  const from = st.from || level;
-  const choices = [...LEVELS, 'mine', 'book'].map(v => [v, fromName(v)]);
+  const works = v => LEVELS.includes(v) || gameWords(v).length >= 3, from = works(st.from || level) ? st.from || level : level;      // only words that are enough for a game
+  if (st.from && from != st.from) { st.from = 0; save(); }
+  const choices = [...LEVELS, 'mine', 'book'].filter(works).map(v => [v, fromName(v)]);
   fill($('gfrom'), ...choices.map(([v, name]) => press(el('button', { textContent: name, onclick: () => { st.from = v; save(); openGames(); } }), v == from)));
-  const enough = LEVELS.includes(from) || gameWords(from).length >= 3;
-  $('gneed').hidden = enough; $('gneed').textContent = from == 'mine' ? pages.length ? 'Your pages have too few words for a game. Add another page.' : 'Add a page first. Then you can play with its words.' : 'You need three missed words to play.';
-  $('glist').replaceChildren(...Games.list.map(g => el('div', { className: 'game' }, seal(g.zh, 'large'), el('div', {}, el('h3', { textContent: g.title }), el('p', { textContent: g.about }), el('p', { className: 'soft', textContent: bestText(g, from) }), el('button', { className: 'main', textContent: 'Play', disabled: !enough, onclick: () => playGame(g.name) })))));
+  $('glist').replaceChildren(...Games.list.map(g => el('div', { className: 'game' }, seal(g.zh, 'large'), el('div', {}, el('h3', { textContent: g.title }), el('p', { textContent: g.about }), el('p', { className: 'soft', textContent: bestText(g, from) }), el('button', { className: 'main', textContent: 'Play', onclick: () => playGame(g.name) })))));
 }
 function playGame(name) {
   const words = gameWords(st.from || level, name);
@@ -1233,7 +1234,7 @@ async function showClass() {
   const c = classes.find(x => x.id == cls), box = $('tbody');
   let list, work, kids; try { [list, work, kids] = await Promise.all(['class_report', 'class_homework', 'class_cards'].map(f => Account.rpc(f, { class: c.id }))); } catch { if (c.id == cls) noAnswer(); return; }
   if (c.id != cls || refresh != showTeach) return;                       // another class was chosen meanwhile
-  const today = Progress.day(Date.now()), all = list.map(r => readStudent(r, today)), did = all.filter(s => !s.away).length, gone = all.filter(s => s.away < 0 || s.away > 2);
+  const today = Progress.day(Date.now()), all = list.map(r => readStudent(r, today)), did = all.filter(s => !s.away).length, gone = all.filter(s => s.away > 2), fresh = all.filter(s => s.away < 0);
   const link = location.href.split('#')[0] + '#class=' + c.code, code = el('div', { className: 'code' }, el('div', {}, el('small', { textContent: 'Class code' }), el('b', { textContent: c.code })), el('button', { textContent: SEND + ' link for students', onclick: e => send(e.currentTarget, { title: c.name, url: link }) }));
   const row = s => {
     const sq = el('span', { className: 'week' }, ...s.week.map((p, i) => el('i', { className: (p ? 'on' : '') + (i == 6 ? ' today' : '') }))); sq.setAttribute('role', 'img'); sq.setAttribute('aria-label', `Practised on ${s.week.filter(Boolean).length} of the last 7 days`);
@@ -1246,7 +1247,7 @@ async function showClass() {
   const count = {}; for (const s of all) for (const w of new Set(s.words)) count[w] = (count[w] || 0) + 1;
   const hard = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 12), open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
   const rows = all.map(s => { const d = row(s); d.dataset.id = s.id; d.open = open.has(s.id); return d; });
-  box.replaceChildren(...(all.length ? [el('h2', { textContent: `${did} of ${all.length} practised today` }), ...(gone.length ? [el('p', { className: 'soft', textContent: `Not seen for 3 days or more: ${listOf(gone.map(s => s.name))}.` })] : [])] : [el('h2', { textContent: 'No students yet' }), el('p', { className: 'soft', textContent: 'Send the link, or write the code on the board. Students find “Join a class” under Progress. Children without an email address need student cards.' })]), code, ...homeworkPart(c, work, all),
+  box.replaceChildren(...(all.length ? [el('h2', { textContent: `${did} of ${all.length} practised today` }), ...(gone.length ? [el('p', { className: 'soft', textContent: `Not seen for 3 days or more: ${listOf(gone.map(s => s.name))}.` })] : []), ...(fresh.length ? [el('p', { className: 'soft', textContent: `Not started yet: ${listOf(fresh.map(s => s.name))}.` })] : [])] : [el('h2', { textContent: 'No students yet' }), el('p', { className: 'soft', textContent: 'Send the link, or write the code on the board. Students find “Join a class” under Progress. Children without an email address need student cards.' })]), code, ...homeworkPart(c, work, all),
     ...(all.length ? [el('div', { id: 'pupils' }, ...rows)] : []), ...(hard.length ? [el('h2', { textContent: 'Words the class misses' }), wordChips(hard)] : []),
 el('div', { className: 'row foot' }, ...(all.length ? [btn('Save as a table', () => saveTable(c, all, today, work))] : []), btn('Make student cards', () => makeCards(c)), btn('Teachers', () => tryDo('', () => classTeachers(c))), btn('Delete this class', () => tryDo(kids.length ? `Delete “${c.name}”? ${plural(kids.length, 'student card')} and all their progress are deleted too.` : `Delete “${c.name}”? The students keep their progress.`, async () => { await Account.rpc('end_class', { class: c.id }); cls = ''; await openTeach(); }), 'plain')));
 }

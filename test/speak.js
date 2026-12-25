@@ -32,7 +32,7 @@ let bad = 0;
     await p.click('[data-mode=speak]'); await until(() => open_()); eq.equal(await p.isVisible('#box'), false); await shot('speak-start');
     for (const [i, s] of sentences(A.s).entries()) { if (i == 1) { await say([...s].slice(0, 3).join(''), false); await shot('speak-half'); } if (i == 2) { await p.evaluate(() => quiet()); await until(() => open_()); } await say(['谢谢', s]); }
     await until(() => !document.querySelector('#end').hidden); eq.equal(await p.evaluate(() => open_()), false); await shot('speak-end');
-    const st = await state(); eq.deepEqual(st.game.stars['1-1'], [5, 0, 0]); eq.equal(st.game.points, all + 50 + (all + 50 >= 100 ? 20 : 0)); eq.equal(st.best['1-1'], undefined); eq.equal(await p.textContent('#cpm'), '–');
+    const st = await state(); eq.deepEqual(st.game.stars['1-1'], [5, 0, 0]); eq.equal(st.game.points, all + 50 + (all + 50 >= 100 ? 20 : 0)); eq.equal(st.best['1-1'], undefined); eq.equal(await p.isVisible('#cpm'), false, 'no empty number');
     eq.ok(Object.keys(st.words).length > 0); eq.equal(st.mode, 'speak');
     await p.click('#next'); await until(() => open_()); await p.click('#status'); eq.equal(await p.evaluate(() => open_()), false);
   }, { phone: true }),

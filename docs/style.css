@@ -74,7 +74,7 @@ h1{white-space:nowrap}#status[hidden]{display:none}#areas button{padding:8px 14p
 #options{border-color:transparent}#options{margin-left:auto}#options[aria-expanded=true]{background:var(--ink);color:var(--paper)}
 #opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px 30px;padding:16px 18px;border:1px solid var(--line);border-radius:12px}
 .opt{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 14px;align-items:center}.opt>span{color:var(--soft);font-size:15px}.opt>div{justify-self:start}
-.opt:has(>#script[hidden]),.opt:has(>#exercises[hidden]){display:none}
+.opt:has(>#script[hidden]),.opt:has(>#exercises[hidden]),#work[data-mode=speak] .keys{display:none}
 .tools .seg{border:1px solid var(--line);border-radius:9px}
 .tools .seg button{border:0;padding:6px 13px}
 .tools [aria-pressed=true]{background:var(--blue);color:#fff}
