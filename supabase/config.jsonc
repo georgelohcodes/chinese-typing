@@ -16,6 +16,8 @@
       }
     }
   },
-  "functions": { "remind": { "verify_jwt": false, "entrypoint": "./functions/remind/index.js" } },
+  "functions": { "remind": { "verify_jwt": false, "entrypoint": "./functions/remind/index.js" },
+    // Checks the sign-in itself, by asking the database as the teacher
+    "cards": { "verify_jwt": false, "entrypoint": "./functions/cards/index.js" } },
   "studio": { "enabled": false }, "storage": { "enabled": false }, "realtime": { "enabled": false }, "analytics": { "enabled": false }
 }

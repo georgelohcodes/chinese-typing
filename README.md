@@ -59,13 +59,13 @@ These steps have not been run yet.
 
 1. Make a project at supabase.com. The free plan is enough to try. It goes to sleep after a week without use.
 2. Add a mail service (Supabase: Authentication, Emails, SMTP). The built-in one is only for trying. The reminder mails are written for Resend; another service needs a change in `functions/remind/index.js`.
-3. `npx supabase@3.8.0 link`, then `db push`, `config push` and `functions deploy remind`. Read what `config push` wants to change before you say yes.
+3. `npx supabase@3.8.0 link`, then `db push`, `config push` and `functions deploy remind cards`. Read what `config push` wants to change before you say yes.
 4. `npx supabase@3.8.0 secrets set` for `PUSH_PUBLIC`, `PUSH_PRIVATE`, `PUSH_CONTACT`, `REMIND_KEY`, `SITE_URL`, `MAIL_KEY`, `MAIL_FROM`. Make new keys, not the ones in `supabase/functions/.env`. Never set `PUSH_TEST_HOST` there.
 5. In the SQL editor: `select vault.create_secret('https://PROJECT.supabase.co/functions/v1/remind', 'remind_url'); select vault.create_secret('THE REMIND_KEY', 'remind_key');`
-6. Put the address, the publishable key and `PUSH_PUBLIC` into `config.js`, then publish the site.
+6. Put the address, the publishable key and `PUSH_PUBLIC` into `config.js`, and your name and mail address as `OWNER`: the privacy page needs them. Then publish the site.
 7. Test with a real iPhone, a real Android phone and a real mailbox.
 
-Before students use it: a privacy page with your name and address, and a decision about children. Now a student who may be under 13 cannot make an account and practises without one. Some countries set a higher age.
+Before students use it: the privacy page (`#privacy`, text in `index.html`) is a draft. Have someone who knows the law of your country read it, above all the part about children. A student who may be under 13 cannot make an account with an email address, only use a card from a school. Some countries set a higher age. Schools often ask for a data processing contract too.
 
 ## Schools and teachers
 
@@ -75,9 +75,11 @@ Built and tested on the local server, switched off together with accounts.
 - An admin sees every class, invites and removes teachers. A teacher sees only the classes they teach. A class can have several teachers. No school sees another.
 - Teachers see the student's name in the class, points, days, results and missed words. Never the email address or own texts. A student can leave at any time.
 - Selling: each school has `seats` (students) and `until` (last paid day). A new school gets 30 free seats. After the paid time 30 counts again: nobody is thrown out, but no new student can join a school above it.
-- There is no payment page. After an invoice is paid, set it in the SQL editor: `update schools set seats = 500, until = '2027-12-31' where id = '...';`
+- There is no payment page. After an invoice is paid, open the site with `#owner` at the end of the address: it lists all schools, and there you set seats and the last day. Only the owner can open it. Once, in the SQL editor: `insert into owners select id from auth.users where email = 'YOUR ADDRESS';`
+- Homework: a passage of the app, or a page from the teacher's own "My pages" (so also a photo), one exercise, a last day. The student sees it first on the home screen. Finished without internet, it is handed in later. Teachers see who did it, how well, and who was late.
+- Student cards: for children without an email address. The teacher types first names and prints cards with a code. The code is shown once and only its hash is kept; a lost card gets a new code. A card is deleted with its progress when the child is in no class any more. The school is responsible for the parents' consent.
 
-Rules: `supabase/migrations/20261226000000_schools.sql`. Tests: `test/school-server.js` (who sees what), `test/school.js` (the screens).
+Rules: `supabase/migrations/20261226000000_schools.sql` and `20261227000000_homework_cards.sql`. Making cards: `functions/cards`. Tests: `test/school-server.js` (who sees what), `test/school.js` and `test/homework.js` (the screens).
 
 ## Change the content
 

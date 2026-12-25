@@ -1,0 +1,24 @@
+// What the browser tests of the school share: a web server with config.js for the local Supabase, signed-in people, the question screens
+const { chromium } = require('playwright'), eq = require('assert').strict, http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..', '..');
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', webmanifest: 'application/manifest+json' };
+exports.PHONE = { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }; exports.LAPTOP = { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 };
+exports.setup = async (more = '') => {
+  const S = require('../../supabase/local.js').status(); if (!S) { console.log('SKIPPED: no local server. Start it with: node supabase/local.js'); process.exit(0); }
+  const shots = (process.argv.find(a => a.startsWith('--shots=')) || '').slice(8), errors = []; let n = 0, bad = 0;
+  const server = http.createServer((q, r) => { const f = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'); if (f == '/config.js') return r.writeHead(200, { 'content-type': TYPES.js }).end(`window.SERVER = ${JSON.stringify({ url: S.url, key: S.key, push: S.env.PUSH_PUBLIC })};${more}`); fs.readFile(path.join(root, f), (e, d) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'application/octet-stream' }).end(d)); });
+  await new Promise(r => server.listen(0, r)); const home = `http://localhost:${server.address().port}/`, browser = await chromium.launch();
+  const post = async (p, b, t) => { const r = await fetch(S.url + p, { method: 'POST', headers: { apikey: S.key, ...(t ? { authorization: 'Bearer ' + t } : {}), 'content-type': 'application/json' }, body: JSON.stringify(b) }), x = await r.text(); if (!r.ok) throw Error(p + ' ' + x); return x ? JSON.parse(x) : null; };
+  const code = async mail => { for (let i = 0; i < 80; i++) { const { messages: [m] } = await (await fetch(S.mail + '/api/v1/search?query=' + encodeURIComponent('to:' + mail))).json(); if (m) return /\b\d{6}\b/.exec((await (await fetch(S.mail + '/api/v1/message/' + m.ID)).json()).Text)[0]; await new Promise(r => setTimeout(r, 100)); } throw Error('no mail'); };
+  const mailOf = w => `${w}${Date.now()}${n++}@example.com`, person = async w => { const mail = mailOf(w); await post('/auth/v1/otp', { email: mail, create_user: true }); const d = await post('/auth/v1/verify', { email: mail, token: await code(mail), type: 'email' }); return { mail, d, token: d.access_token }; };
+  const shot = async (p, name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); await p.waitForTimeout(250); await p.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); } };
+  const open = async (who, size, hash = '') => { const c = await browser.newContext({ ...size, acceptDownloads: true }), p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); p.said = []; p.on('dialog', d => { p.said.push(d.message()); d.accept(); });
+    if (who) await p.addInitScript(d => { if (!localStorage['hanzi-typing-account']) { localStorage['hanzi-typing-account'] = JSON.stringify({ email: d.user.email, uid: d.user.id, access: d.access_token, refresh: d.refresh_token, until: Date.now() + 36e5, device: 'x' + Math.random() }); localStorage['hanzi-typing-v1'] = '{"met":true}'; } }, who.d);
+    await p.goto(home + hash); await p.waitForFunction(() => window.Games && window.Account); return p; };
+  const heading = (p, re) => p.waitForFunction(s => !document.querySelector('#account').hidden && new RegExp(s).test(document.querySelector('#accounth').textContent), re.source, { timeout: 8000 });
+  const ask = async (p, re, text, button) => { await heading(p, re); await p.fill('#afield', text); await p.locator('#abuttons button', { hasText: button }).first().click(); }, pick = async (p, re, button) => { await heading(p, re); await p.locator('#abuttons button', { hasText: button }).first().click(); };
+  const body = (p, re) => p.waitForFunction(s => !document.querySelector('#teach').hidden && new RegExp(s).test(document.querySelector('#tbody').innerText), re.source, { timeout: 8000 });
+  const wide = async (p, why) => eq.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'too wide: ' + why);
+  const ok = async (name, f) => { if (bad) return; try { await f(); console.log('ok   ' + name); } catch (e) { bad++; console.log('FAIL ' + name + '\n     ' + e.stack.split('\n').slice(0, 10).join('\n     ')); } };
+  const end = async () => { await ok('no errors on any page', async () => eq.deepEqual(errors, [])); await browser.close(); server.close(); console.log(bad ? 'failed' : 'All passed'); process.exit(bad ? 1 : 0); };
+  return { S, post, code, mailOf, person, shot, open, heading, ask, pick, body, wide, ok, end };
+};

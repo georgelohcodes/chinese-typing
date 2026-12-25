@@ -1,24 +1,9 @@
 // The teacher's screens in the browser: a school from its first minute to a full class. Needs "node supabase/local.js" first; without it this test is skipped.
 //   --shots=<folder> saves pictures
-const { chromium } = require('playwright'), eq = require('assert').strict, http = require('http'), fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), S = require('../supabase/local.js').status();
-if (!S) { console.log('SKIPPED: no local server. Start it with: node supabase/local.js'); process.exit(0); }
-const shots = (process.argv.find(a => a.startsWith('--shots=')) || '').slice(8), TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', webmanifest: 'application/manifest+json' };
-const server = http.createServer((q, r) => { const f = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'); if (f == '/config.js') return r.writeHead(200, { 'content-type': TYPES.js }).end(`window.SERVER = ${JSON.stringify({ url: S.url, key: S.key, push: S.env.PUSH_PUBLIC })};`); fs.readFile(path.join(root, f), (e, d) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'application/octet-stream' }).end(d)); });
-const post = async (p, b, t) => { const r = await fetch(S.url + p, { method: 'POST', headers: { apikey: S.key, ...(t ? { authorization: 'Bearer ' + t } : {}), 'content-type': 'application/json' }, body: JSON.stringify(b) }), x = await r.text(); if (!r.ok) throw Error(p + ' ' + x); return x ? JSON.parse(x) : null; };
-const code = async mail => { for (let i = 0; i < 80; i++) { const { messages: [m] } = await (await fetch(S.mail + '/api/v1/search?query=' + encodeURIComponent('to:' + mail))).json(); if (m) return /\b\d{6}\b/.exec((await (await fetch(S.mail + '/api/v1/message/' + m.ID)).json()).Text)[0]; await new Promise(r => setTimeout(r, 100)); } throw Error('no mail'); };
-let n = 0; const mailOf = w => `${w}${Date.now()}${n++}@example.com`;
-async function person(w) { const mail = mailOf(w); await post('/auth/v1/otp', { email: mail, create_user: true }); const d = await post('/auth/v1/verify', { email: mail, token: await code(mail), type: 'email' }); return { mail, d, token: d.access_token }; }
-const PHONE = { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, LAPTOP = { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 }, Progress = require('../progress.js');
+const eq = require('assert').strict, fs = require('fs'), { setup, PHONE, LAPTOP } = require('./help/browser.js'), Progress = require('../progress.js');
 (async () => {
-  await new Promise(r => server.listen(0, r)); const home = `http://localhost:${server.address().port}/`, browser = await chromium.launch(), errors = [];
-  const shot = async (p, name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); await p.waitForTimeout(250); await p.screenshot({ path: path.join(shots, name + '.png'), fullPage: true }); } };
-  const open = async (who, size, hash = '') => { const c = await browser.newContext({ ...size, acceptDownloads: true }), p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); p.said = []; p.on('dialog', d => { p.said.push(d.message()); d.accept(); });
-    if (who) await p.addInitScript(d => { if (!localStorage['hanzi-typing-account']) { localStorage['hanzi-typing-account'] = JSON.stringify({ email: d.user.email, uid: d.user.id, access: d.access_token, refresh: d.refresh_token, until: Date.now() + 36e5, device: 'x' + Math.random() }); localStorage['hanzi-typing-v1'] = '{"met":true}'; } }, who.d);
-    await p.goto(home + hash); await p.waitForFunction(() => window.Games && window.Account); return p; };
-  const heading = (p, re) => p.waitForFunction(s => !document.querySelector('#account').hidden && new RegExp(s).test(document.querySelector('#accounth').textContent), re.source, { timeout: 8000 });
-  const ask = async (p, re, text, button) => { await heading(p, re); await p.fill('#afield', text); await p.locator('#abuttons button', { hasText: button }).first().click(); }, body = (p, re) => p.waitForFunction(s => !document.querySelector('#teach').hidden && new RegExp(s).test(document.querySelector('#tbody').innerText), re.source, { timeout: 8000 });
-  const wide = async (p, why) => eq.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'too wide: ' + why);
-  let bad = 0; const ok = async (name, f) => { if (bad) return; try { await f(); console.log('ok   ' + name); } catch (e) { bad++; console.log('FAIL ' + name + '\n     ' + e.stack.split('\n').slice(0, 10).join('\n     ')); } };
+  const { post, code, mailOf, person, shot, open, heading, ask, body, wide, ok, end } = await setup();
+  
   const [boss, ann, ...kids] = await Promise.all(['boss', 'ann', 'k', 'k', 'k', 'k', 'k', 'k', 'k'].map(person)); let b, a, link;
   await ok('a school and its first class in four answers', async () => {
     b = await open(boss, LAPTOP); await b.click('[data-area=me]'); await b.click('#teacher'); await ask(b, /school called/, 'Sunrise Mandarin School', 'Next'); await ask(b, /your name/, 'Ms Lin', 'Next'); await ask(b, /class called/, 'HSK 3, Monday', 'Make the class');
@@ -43,6 +28,5 @@ const PHONE = { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch:
   });
   await ok('the phone shows the school page too, and no internet is said plainly', async () => { await b.setViewportSize({ width: 340, height: 700 }); await wide(b, 'small'); await shot(b, 't4-school-small'); await b.context().setOffline(true); await b.locator('#tclasses button').nth(1).click(); await b.waitForSelector('#tbody button:has-text("Try again")', { timeout: 8000 }); await b.context().setOffline(false); await b.click('#tbody button:has-text("Try again")'); await body(b, /practised today|No students/); });
   await ok('a removed teacher sees nothing any more', async () => { await b.click('text=Whole school'); await body(b, /Mr Tan/); await b.locator('.lines div', { hasText: ann.mail }).locator('text=Remove').click(); await b.waitForFunction(m => !document.querySelector('#tbody').innerText.includes(m), ann.mail); await a.click('#unteach'); await a.click('#teacher'); await heading(a, /school called/); });
-  await ok('no errors on any page', async () => eq.deepEqual(errors, []));
-  await browser.close(); server.close(); console.log(bad ? 'failed' : 'All passed'); process.exit(bad ? 1 : 0);
+  await end();
 })();

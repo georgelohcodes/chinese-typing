@@ -108,7 +108,7 @@ window.Account = (() => {
   // At each start: what the account says, and this browser's address, which can change. A student who has moved keeps their hour.
   async function check() {
     const r = good(await ask('/rest/v1/reminders?select=at,zone,mail', { method: 'GET' }))[0] || null, now = r && { at: r.at.slice(0, 5), mail: r.mail, zone: r.zone };
-    write(ME, { ...me(), remind: now }); await groups(); app.changed(); if (!now) return;
+    write(ME, { ...me(), remind: now }); await groups(); await homework(); app.changed(); if (!now) return;
     if (way() == 'push' && Notification.permission == 'granted') await subscribe();
     if (now.zone != ZONE()) await remind0(now);
   }
@@ -116,6 +116,27 @@ window.Account = (() => {
   async function dropDevice() { try { const w = await navigator.serviceWorker.getRegistration(), s = w && await w.pushManager.getSubscription(); if (s) { const { endpoint } = s; await s.unsubscribe(); await rpc('drop_device', { endpoint }); } } catch {} }
 
   // The classes this student is in
+  // Homework: the list is kept for days without internet. What is finished waits in HAND until the server has it.
+  const HAND = 'hanzi-typing-handin', same1 = (x, y) => x.homework == y.homework && x.part == y.part;
+  async function homework() {
+    await flush(); const list = await rpc('my_homework'), wait = read(HAND) || [];
+    for (const h of list) h.parts = [...new Set([...h.parts, ...wait.filter(x => x.homework == h.id).map(x => x.part)])]; write(ME, { ...me(), homework: list }); return list;
+  }
+  function hand(x) {
+    const m = me(); if (!m) return; write(HAND, [...(read(HAND) || []).slice(-200), x]);
+    write(ME, { ...m, homework: (m.homework || []).map(h => h.id == x.homework ? { ...h, parts: [...new Set([...h.parts, x.part])] } : h) }); flush().catch(() => {});
+  }
+  let going = null;
+  const flush = () => going ||= (async () => { for (let x; !me().out && (x = (read(HAND) || [])[0]);) { await rpc('hand_in', x); const now = JSON.stringify(x), list = read(HAND) || [], i = list.findIndex(y => JSON.stringify(y) == now); if (i >= 0) list.splice(i, 1); write(HAND, list); } })().finally(() => going = null);
+  // Student cards: made by a teacher, for children without an email address
+  async function cards(body) { const r = await ask('/functions/v1/cards', { body }); return good(r); }
+  const isCard = () => /@card\.invalid$/.test((me() || {}).email || '');
+  async function card(code) {
+    const email = code.slice(0, 6).toLowerCase() + '@card.invalid', was = me(); if (was && was.email != email && !(was.out && isCard())) return 'other';
+    const r = await call('/auth/v1/token?grant_type=password', { body: { email, password: code } });
+    if (!r.ok) return r.status == 429 ? 'wait' : r.status < 500 ? 'card' : 'server';
+    if (was && was.uid != r.data.user.id) return 'other'; return arrive(r.data);
+  }
   async function groups() { const list = await rpc('my_groups'); write(ME, { ...me(), groups: list }); return list; }
 
   // ---------- signing in and out
@@ -124,24 +145,27 @@ window.Account = (() => {
     const was = me(); if (was && was.email != email.toLowerCase()) return 'other';      // the work on this device is in another account
     const r = await call('/auth/v1/verify', { body: { email, token: digits, type: 'email' } });
     if (!r.ok) return r.status == 429 ? 'wait' : r.status < 500 ? 'code' : 'server';
-    await alone(async () => { const old = me(); if (!old || old.uid != r.data.user.id) write(BASE, null); remember(r.data, old && old.uid == r.data.user.id ? old : null); });
-    await save(); check().catch(() => {}); return '';
+    return arrive(r.data);
+  }
+  async function arrive(d) {
+    await alone(async () => { const old = me(); if (!old || old.uid != d.user.id) { write(BASE, null); write(HAND, null); } remember(d, old && old.uid == d.user.id ? old : null); });
+    await save(); try { await check(); } catch {} return '';
   }
   // The work stays in the account and leaves this device: it may belong to a school. force: also what is not saved yet
   async function leave(force) {
     if (!await save() && !force) return false;
     await dropDevice(); try { await call('/auth/v1/logout?scope=local', { token: await token() }); } catch {}
-    await alone(async () => { clearTimeout(timer); write(ME, null); write(BASE, null); app.clear(); }); tell(''); return true;
+    await alone(async () => { clearTimeout(timer); write(ME, null); write(BASE, null); write(HAND, null); app.clear(); }); tell(''); return true;
   }
   // The account goes, the work on this device stays
-  async function erase() { await dropDevice(); await rpc('delete_me'); await alone(async () => { clearTimeout(timer); write(ME, null); write(BASE, null); }); tell(''); }
+  async function erase() { await dropDevice(); await rpc('delete_me'); await alone(async () => { clearTimeout(timer); write(ME, null); write(BASE, null); write(HAND, null); }); tell(''); }
   const stop = async code => { try { return (await call('/rest/v1/rpc/stop_reminder', { body: { code } })).ok; } catch { return false; } };
 
   function start(a) {
     app = a; if (me()) { state = me().out ? 'again' : ''; save(); if (!me().out) check().catch(() => {}); }
-    addEventListener('online', () => { if (me()) { wait = 0; save(); } });
-    document.addEventListener('visibilitychange', () => { if (!me() || me().out) return; if (document.hidden) { if (timer) save(); } else if (Date.now() - last > 60000) save(); });
+    addEventListener('online', () => { if (me()) { wait = 0; save(); homework().then(app.changed, () => {}); } });
+    document.addEventListener('visibilitychange', () => { if (!me() || me().out) return; if (document.hidden) { if (timer) save(); } else if (Date.now() - last > 60000) { save(); homework().then(app.changed, () => {}); } });
     addEventListener('storage', e => { if (e.key == ME) { if (!me()) clearTimeout(timer); app.changed(); } });
   }
-  return { rpc, groups, start, touch, save, code, enter, leave, erase, remind, noReminder, way, stop, get me() { return me(); }, get state() { return me() ? state : ''; } };
+  return { rpc, groups, homework, hand, cards, card, get isCard() { return isCard(); }, start, touch, save, code, enter, leave, erase, remind, noReminder, way, stop, get me() { return me(); }, get state() { return me() ? state : ''; } };
 })();

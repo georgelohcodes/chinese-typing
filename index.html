@@ -24,6 +24,7 @@
 <h2 id="homeh" hidden>My pages</h2>
 <div id="hi" hidden></div>
 <button id="go"></button>
+<div id="hw" hidden></div>
 <button id="warm" hidden></button>
 <p id="keep" hidden></p>
 <div class="seg" id="levels" role="group" aria-label="HSK level"></div>
@@ -104,6 +105,19 @@
 <div id="gmissed" class="missed"></div><div id="gnear" class="near"></div>
 <div class="row"><button id="gup" class="main" hidden></button><button id="gagain" class="main">Play again</button><button id="gother">Back to games</button></div></div></div>
 </section>
+<section id="privacy" class="in sec" hidden>
+<button id="unprivacy" class="back">Back</button>
+<h2 tabindex="-1" id="privacyh">Privacy</h2>
+<p id="owner"></p>
+<h3>Without an account</h3><p>Everything stays in your browser: your progress, your texts, your photos. We cannot see it. There are no ads, no cookies for advertising and no visitor counting. The company that hosts the site sees your internet address when you open it, as with every site.</p>
+<p>When you use “Speak”, your browser turns speech into text. Many browsers send the sound to their maker for that, for example Google or Apple. We never get the sound.</p>
+<h3>With an account</h3><p>We save your email address, points, stars, days, results, words, settings and the texts you added, so that they are on all your devices. If you want reminders, also the time, your time zone and the address of your browser’s notification service. Photos stay on your device.</p>
+<p>We use this only to run the site. We do not sell it and do not show ads. The companies that run our server and send our mails process it for us.</p>
+<h3>In a class</h3><p>Teachers of your class and the admins of your school see your name in the class, points, days, results, missed words and homework. Not your email address and not the texts you added. You can leave a class at any time.</p>
+<h3>Children</h3><p>A child under 13 cannot make an account with an email address here. A school can give a child a student card: a name chosen by the teacher and a code, no email address. The school asks the parents where the law requires it. In some countries that is needed for older children too. A parent can ask the school or us to show or delete everything.</p>
+<h3>How long</h3><p>Until you delete your account, under Progress. Then everything is deleted at once, and from our safety copies when those run out. A student card is deleted with all its progress when the teacher removes the child or deletes the class.</p>
+<h3>Your rights</h3><p>You can see your data under Progress, take it with you with “Save a copy”, correct it and delete it. You can also write to us, or complain to the data protection office of your country.</p>
+</section>
 <section id="teach" class="in sec" hidden>
 <button id="unteach" class="back">Back</button>
 <div class="seg" id="tschools" role="group" aria-label="School"></div>
@@ -117,9 +131,9 @@
 <div class="wide"><h2 id="sealsh"></h2><ul id="seals"></ul></div>
 <div class="wide"><h2 id="idiomsh"></h2><p class="soft" id="idiomswhy">Each day you reach your goal brings a new one.</p><div id="idioms"></div></div>
 <div class="wide" id="mine" hidden><h3>Your account</h3><p id="minesay" role="status"></p><div class="row" id="minedo"></div></div>
-<div class="wide" id="class" hidden><h3>Class</h3><div id="groups"></div><div class="row"><button id="join">Join a class</button><button id="teacher">I teach a class</button></div></div>
+<div class="wide" id="class" hidden><h3>Class</h3><div id="groups"></div><div class="row"><button id="join">Join a class</button><button id="card">I have a student card</button><button id="teacher">I teach a class</button></div></div>
 <div class="wide"><h3>Keep your progress</h3><p class="soft" id="where">Everything is saved in this browser only. Save a copy to move it to another phone or computer.</p>
-<div class="row"><button id="savecopy">Save a copy</button><label class="file">Load a copy<input type="file" id="loadcopy" accept=".json,application/json"></label><button id="install" hidden>Add to home screen</button></div></div>
+<div class="row"><button id="savecopy">Save a copy</button><label class="file">Load a copy<input type="file" id="loadcopy" accept=".json,application/json"></label><button id="install" hidden>Add to home screen</button></div><p><button id="toprivacy" class="plain">Privacy</button></p></div>
 </section>
 </main>
 <button id="gquit" hidden>Stop</button>
