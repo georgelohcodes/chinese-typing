@@ -39,7 +39,7 @@ Clearing the browser's data deletes the progress. Safari may also do so after se
 
 ## Accounts and reminders
 
-Built and tested on a local copy of the server, not yet online. A student signs in with a code by email. Points, stars, days, words, settings and own texts are then on every device. Photos stay on the device. A reminder comes at most once a day, never on a day with practice, and stops by itself when it is ignored.
+The server is online and tested (Supabase project `eugzuprezptfhdxukcht`, Singapore, free plan). The live site does not use it yet: `config.js` still names no server. A student signs in with a code by email. Points, stars, days, words, settings and own texts are then on every device. Photos stay on the device. A reminder comes at most once a day, never on a day with practice, and stops by itself when it is ignored.
 
 - `account.js`: sign-in, saving, reminders. `merge.js`: puts two devices together. `sw.js`: shows the notification.
 - `supabase/`: tables and rules (`migrations`), the reminder sender (`functions/remind`), the mail with the code (`templates`).
@@ -55,7 +55,9 @@ Needs Docker. No account, no cost, and no mail leaves the computer.
 
 ### Put it online
 
-These steps have not been run yet.
+Done on 25 December 2026: 1, 3, 5, and 4 without the two `MAIL_` values. Not done: 2, 6, 7. The mail text of step 3 is still missing: on the free plan Supabase accepts it only after step 2, so run `config push` again then. Until then the mail holds a link and no code, and nobody can sign in.
+
+`PUSH_PUBLIC` is `BOWMx2KZARMZ1dGXjeEs4P7sc-1Q8UR-PW5a0WCGcxObKrbb5_2530FYw7ZEEnYHIVf03AXjgwUV_ZadlGZDFAM`.
 
 1. Make a project at supabase.com. The free plan is enough to try. It goes to sleep after a week without use.
 2. Add a mail service (Supabase: Authentication, Emails, SMTP). The built-in one is only for trying. The reminder mails are written for Resend; another service needs a change in `functions/remind/index.js`.
