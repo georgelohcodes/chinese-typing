@@ -57,11 +57,22 @@ const CHECKS = {
     const name = id => p.evaluate(id => PASSAGES.find(p => p.id == id).title, id);
     await set(false); let t = await home(); eq.ok(t.includes(await name('1-4')) && /Once more/.test(t), t); t = await home(); eq.ok(t.includes(await name('1-4')), 'opened, not done: still next, ' + t); await set(true); t = await home(); eq.ok(t.includes(await name('2-1')) && !/Once more/.test(t), t);
   },
+  'every text and every exercise keeps its own place': async ({ p, on }) => {
+    const pos = () => p.evaluate(() => [...document.querySelectorAll('#sheet .c')].findIndex(c => c.classList.contains('now')));
+    const to = async id => { if (await p.isVisible('#back')) await p.click('#back'); await on('home'); await p.click(`[data-id="${id}"]`); await p.click('[data-mode=type]'); await on('work'); await p.focus('#box'); };
+    const type = async n => { for (let i = 0; i < n; i++) { await p.keyboard.insertText(await p.evaluate(() => document.querySelector('#sheet .now b').textContent)); await p.waitForTimeout(60); } return pos(); };
+    const ex = async e => { await p.click('#options'); await p.click(`[data-ex=${e}]`); await p.focus('#box'); };
+    await to('1-3'); const a = await type(3); eq.ok(a > 2); await ex('recall'); const b = await type(6); eq.ok(b > a);
+    await to('1-4'); eq.equal(await p.locator('#sheet .hole').count(), 0); const c = await type(2);
+    await to('1-3'); eq.equal(await pos(), b, 'the newest exercise of this text goes on'); eq.ok(await p.locator('#sheet .hole').count() > 0); await ex('copy'); eq.equal(await pos(), a, 'the other one too');
+    await p.reload(); await p.waitForFunction(() => window.Games && window.Lesson); await to('1-4'); eq.equal(await pos(), c, 'after a reload');
+    await p.click('#options'); await p.click('#again'); eq.equal(await pos(), 0); await to('1-3'); eq.ok(await pos() > 0, 'a restart touches only its own text');
+  },
   'a new text starts with the whole text, whatever exercise came before': async ({ p, on }) => {
     const to = async id => { if (await p.isVisible('#back')) await p.click('#back'); await on('home'); await p.click(`[data-id="${id}"]`); }, holes = () => p.locator('#sheet .hole').count();
     await to('1-3'); await p.click('[data-mode=type]'); await on('work'); await p.click('#options'); await p.click('[data-ex=recall]'); await p.waitForSelector('#sheet .hole');
     await to('1-4'); eq.equal(await p.textContent('#mode b'), 'Type'); eq.equal(await p.isVisible('#easy'), false); await p.click('[data-mode=type]'); await on('work'); eq.equal(await holes(), 0);
-    await p.evaluate(() => { const o = JSON.parse(localStorage['hanzi-typing-v1']); o.run = null; o.game = { ...o.game, stars: { '1-5': [5, 5, 0] } }; localStorage['hanzi-typing-v1'] = JSON.stringify(o); }); await p.reload(); await p.waitForFunction(() => window.Games && window.Lesson);
+    await p.evaluate(() => { const o = JSON.parse(localStorage['hanzi-typing-v1']); o.runs = []; o.game = { ...o.game, stars: { '1-5': [5, 5, 0] } }; localStorage['hanzi-typing-v1'] = JSON.stringify(o); }); await p.reload(); await p.waitForFunction(() => window.Games && window.Lesson);
     await to('1-5'); eq.equal(await p.textContent('#mode b'), 'Type from pinyin'); await p.click('#easy'); await on('work'); eq.equal(await holes(), 0);
     await to('1-5'); await p.click('[data-mode=type]'); await on('work'); eq.ok(await holes() > 0);
   },
