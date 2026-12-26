@@ -34,7 +34,7 @@ const CHECKS = {
     const shown = async () => { await p.click('#options'); return p.locator('#opts button:visible').evaluateAll(l => l.map(b => b.dataset.ex || b.id).filter(Boolean)); };
     await p.click('#go'); await p.click('[data-mode=speak]'); await on('work'); const speak = await shown(); for (const x of ['copy', 'gaps', 'recall', 'hanzi', 'letters', 'aloud', 'how']) eq.ok(!speak.includes(x), 'speak shows ' + x); eq.ok(speak.includes('pinyin'));
     await p.click('#back'); await on('home'); await p.click('#go'); await p.click('[data-mode=both]'); await on('work'); const both = await shown(); eq.ok(!both.includes('gaps')); eq.ok(both.includes('letters'));
-    await p.click('#back'); await on('home'); await p.click('#go'); await p.click('[data-mode=type]'); await on('work'); eq.ok((await shown()).includes('gaps')); await p.click('[data-ex=gaps]'); await p.click('#back'); await on('home'); await p.click('#list button'); await on('choose'); eq.equal(await p.textContent('[data-mode=type] span'), 'Fill the gaps'); await p.click('[data-mode=type]');
+    await p.click('#back'); await on('home'); await p.click('#go'); await p.click('[data-mode=type]'); await on('work'); eq.ok((await shown()).includes('gaps')); await p.click('[data-ex=gaps]'); await p.click('#back'); await on('home'); await p.click('#list button'); await on('choose'); eq.equal(await p.textContent('[data-mode=type] span'), 'Type what you read', 'not copied yet: that comes first'); await p.click('[data-mode=type]');
     await on('work'); await p.click('#options'); await p.click('#letters'); eq.equal(await p.locator('[data-ex=gaps]:visible').count(), 0); await p.click('#back'); await on('home');
     await p.click('[data-area=games]'); await on('play'); eq.equal(await p.locator('#gfrom button').count(), 7); eq.equal(await p.locator('#play button:disabled').count(), 0);
   },
@@ -56,6 +56,14 @@ const CHECKS = {
     const home = async () => { await p.reload(); await p.waitForFunction(() => window.Games && window.Lesson); if (await p.isVisible('#back')) await p.click('#back'); await on('home'); return p.textContent('#go'); };
     const name = id => p.evaluate(id => PASSAGES.find(p => p.id == id).title, id);
     await set(false); let t = await home(); eq.ok(t.includes(await name('1-4')) && /Once more/.test(t), t); t = await home(); eq.ok(t.includes(await name('1-4')), 'opened, not done: still next, ' + t); await set(true); t = await home(); eq.ok(t.includes(await name('2-1')) && !/Once more/.test(t), t);
+  },
+  'a new text starts with the whole text, whatever exercise came before': async ({ p, on }) => {
+    const to = async id => { if (await p.isVisible('#back')) await p.click('#back'); await on('home'); await p.click(`[data-id="${id}"]`); }, holes = () => p.locator('#sheet .hole').count();
+    await to('1-3'); await p.click('[data-mode=type]'); await on('work'); await p.click('#options'); await p.click('[data-ex=recall]'); await p.waitForSelector('#sheet .hole');
+    await to('1-4'); eq.equal(await p.textContent('#mode b'), 'Type'); eq.equal(await p.isVisible('#easy'), false); await p.click('[data-mode=type]'); await on('work'); eq.equal(await holes(), 0);
+    await p.evaluate(() => { const o = JSON.parse(localStorage['hanzi-typing-v1']); o.run = null; o.game = { ...o.game, stars: { '1-5': [5, 5, 0] } }; localStorage['hanzi-typing-v1'] = JSON.stringify(o); }); await p.reload(); await p.waitForFunction(() => window.Games && window.Lesson);
+    await to('1-5'); eq.equal(await p.textContent('#mode b'), 'Type from pinyin'); await p.click('#easy'); await on('work'); eq.equal(await holes(), 0);
+    await to('1-5'); await p.click('[data-mode=type]'); await on('work'); eq.ok(await holes() > 0);
   },
   'missed words: a button above them shows the pinyin, and remembers': async ({ p, on }) => {
     const put = more => p.evaluate(more => { const d = '2026-01-01', words = Object.fromEntries([['学校', 'xué xiào'], ['朋友', 'péng you']].map(([z, y]) => [z, { p: y.split(' '), n: 0, due: d }])); localStorage['hanzi-typing-v1'] = JSON.stringify({ ...JSON.parse(localStorage['hanzi-typing-v1'] || '{}'), met: true, words, ...more }); }, more);
