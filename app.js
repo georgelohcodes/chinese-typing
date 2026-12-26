@@ -150,7 +150,7 @@ function menus() {
   } else if (area == 'learn') items = PASSAGES.filter(p => p.level == level).map(p => card(p.id, p.title, p.titleEn, p.id == open, () => practise(p.id)));
   fill($('list'), ...items); $('list').hidden = !items.length;
   if (P && area == 'learn') today1();
-  for (const b of $('mode').children) press(b, b.dataset.mode == st.mode);
+  for (const b of $('mode').querySelectorAll('[data-mode]')) press(b, b.dataset.mode == st.mode);
   if ($('work').hidden || kind == 'page' && !P) return;      // still loading
 
   const page = kind == 'page', ex = exercise(), mine = page ? starsOf(P.id) : [];
@@ -186,7 +186,7 @@ function today1() {
   else if (warm) hero({ textContent: 'Warm up' }, words + ' you have met before', review, 'Start');
   else if (next) {
     const ex = exFor(next), on = st.run && st.run.id == next.id;
-    hero(zh(next.title), (next.level != level ? `HSK ${levelName(next.level)}. ` : '') + next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : '') + (!on && starsOf(next.id)[ORDER.indexOf(ex)] ? '. Once more' : ''), () => { if (!on) st.ex = ex; practise(next.id); }, on ? 'Continue' : 'Start');
+    hero(zh(next.title), (next.level != level ? `HSK ${levelName(next.level)}. ` : '') + next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : '') + (!on && starsOf(next.id)[ORDER.indexOf(ex)] ? '. Once more' : ''), () => practise(next.id, ex), on ? 'Continue' : 'Start');
   } else hero({ textContent: 'You have every star' }, 'Now a page from your own book', addPage, 'Add a page');
   $('warm').hidden = warm && !work.length || due < 5; $('warm').textContent = 'Review ' + words; $('warm').onclick = review;
   // An iPhone: Safari can delete what a site has saved after a week without a visit, an app on the home screen has its own count
@@ -207,7 +207,7 @@ const dueText = d => { const n = Math.round((new Date(d + 'T12:00') - new Date(P
 function openHomework(h) {
   if (h.body && !window.Lesson) return withWords(() => openHomework(h));
   let id = h.ref; if (h.body) { const body = Lesson.clean(h.body), page = pages.find(p => p.text == body) || putPage(h.title, body); if (!page) return; partsOf(page); id = `${page.id}-${Math.min(partOf(h), page.n)}`; }
-  st.ex = ORDER[h.ex]; if (!h.ex) return practise(id);
+  st.ex = ORDER[h.ex]; if (!h.ex) return practise(id, 'copy');
   st.letters = false; st.mode = 'type'; save(); load(id); focusBox();
 }
 // After an exercise: is it homework? Gives a line for the student
@@ -488,10 +488,17 @@ function choose(title, open, ex = 'copy') {
   if (!window.Speech || !Speech.can) { open(); return focusBox(); }
   chosen = open; $('what').replaceChildren(typeof title == 'string' ? title : el('span', zh(title.title)));
   // Say what each way leads to: reading aloud always has the whole text
-  const [type, speak] = $('mode').querySelectorAll('span'); type.textContent = ex == 'copy' ? 'Type what you read' : ex == 'gaps' ? 'Fill the gaps' : 'Type the characters from the pinyin'; speak.textContent = ex == 'copy' ? 'Read it aloud' : 'Read everything aloud, nothing is hidden';
+  $('mode').querySelector('b').textContent = ex == 'copy' ? 'Type' : ex == 'gaps' ? 'Type the missing words' : 'Type from pinyin'; $('easy').hidden = ex == 'copy' || typeof title == 'string';
+  const [type, speak] = $('mode').querySelectorAll('[data-mode] span'); type.textContent = ex == 'copy' ? 'Type what you read' : ex == 'gaps' ? 'Some words are hidden' : 'The words are hidden, you see only how they sound'; speak.textContent = ex == 'copy' ? 'Read it aloud' : 'Read everything aloud, nothing is hidden';
   view('choose'); menus(); $('chooseh').focus({ preventScroll: true });
 }
-const practise = id => { const p = find(id); if (p) choose(p, () => load(id), st.letters ? 'copy' : st.ex); };
+// Each text has its own next exercise: a new text always starts with the whole text to copy, whatever was done with another text
+function practise(id, ex) {
+  const p = find(id); if (!p) return;
+  ex = ex || exFor(p); if (ex != 'copy' && !window.Lesson) return withWords(() => practise(id, ex));
+  st.ex = ex; choose(p, () => load(id), ex);
+}
+$('easy').onclick = () => { st.ex = 'copy'; setMode('type'); };
 function setMode(m, late = false) {
   if (m != 'type' && !window.pinyinPro) return withWords(() => setMode(m, true));
   if (m != 'type') st.ex = 'copy';                 // a hidden character cannot be read aloud
@@ -1341,7 +1348,7 @@ $('aloud').onclick = () => { st.aloud = !st.aloud; save(); menus(); if (st.aloud
 $('options').onclick = () => { const open = $('opts').classList.toggle('open'); $('options').setAttribute('aria-expanded', open); };
 for (const b of document.querySelectorAll('.sizes button')) b.onclick = () => { st.size = +b.dataset.size; save(); menus(); focusBox(); };
 $('hint').onclick = () => { typer.hint(); row = 0; if (mode() == 'speak' || mode() == 'both' && toRead()) sayIt(typer.pos); paint(); focusBox(); };
-for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.mode);
+for (const b of $('mode').querySelectorAll('[data-mode]')) b.onclick = () => setMode(b.dataset.mode);
 $('mic').onclick = () => { if (Speech.on && !Speech.live) micOff(); else micOn = !micOn; tell = ''; micOn ? listen() : hush(); micView(); paint(); if (mode() == 'both') focusBox(); };
 $('back').onclick = $('unchoose').onclick = leaveWork;
 addEventListener('popstate', () => { if (document.body.classList.contains('focus') && !(history.state && history.state.work)) goHome(); else if ($('work').hidden && history.state && history.state.work && P && !$('home').hidden) load(P.id); });
