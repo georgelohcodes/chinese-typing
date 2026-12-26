@@ -60,7 +60,7 @@ function tidy(o) {
     id: typeof o.id == 'string' ? o.id : '1-1', ex: ORDER.includes(o.ex) ? o.ex : 'copy', size: [0, 1, 2].includes(o.size) ? o.size : 0,
     letters: !!o.letters, pinyin: !!o.pinyin, peek: typeof o.peek == 'boolean' ? o.peek : null, aloud: !!o.aloud, sound: o.sound !== false,
     mode: ['speak', 'both'].includes(o.mode) ? o.mode : 'type', words: Progress.cleanWords(o.words),
-    best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), run: isObj(o.run) ? o.run : null, game: Progress.clean(o.game),
+    best: Object.fromEntries(Object.entries(wholeNumbers(o.best)).filter(([, v]) => v <= FAST)), book: updateBook(o.book, []), runs: (Array.isArray(o.runs) ? o.runs : [o.run]).filter(r => isObj(r) && typeof r.id == 'string' && ORDER.includes(r.ex)).slice(-100), game: Progress.clean(o.game),
     later: !!o.later,                               // does not want an account now
     met: !!o.met,                                   // has answered the first question
     from: [...LEVELS, 'mine', 'book'].includes(o.from) ? o.from : 0, top: wholeNumbers(o.top)
@@ -185,7 +185,7 @@ function today1() {
   if (work[0]) hero(zh(work[0].title), `Homework for ${work[0].class_name}, ${dueText(work[0].due)}${work[0].ex ? '. ' + EX[ORDER[work[0].ex]] : ''}${work[0].n > 1 ? `. Part ${partOf(work[0])} of ${work[0].n}` : ''}`, () => openHomework(work[0]), 'Start');
   else if (warm) hero({ textContent: 'Warm up' }, words + ' you have met before', review, 'Start');
   else if (next) {
-    const ex = exFor(next), on = st.run && st.run.id == next.id;
+    const ex = exFor(next), on = !!lastRun(next.id);
     hero(zh(next.title), (next.level != level ? `HSK ${levelName(next.level)}. ` : '') + next.titleEn + (ex != 'copy' ? '. ' + EX[ex] : '') + (!on && starsOf(next.id)[ORDER.indexOf(ex)] ? '. Once more' : ''), () => practise(next.id, ex), on ? 'Continue' : 'Start');
   } else hero({ textContent: 'You have every star' }, 'Now a page from your own book', addPage, 'Add a page');
   $('warm').hidden = warm && !work.length || due < 5; $('warm').textContent = 'Review ' + words; $('warm').onclick = review;
@@ -221,7 +221,10 @@ function handIn(ex, a) {
   return say;
 }
 // The exercise to do next with a passage: the first without a star, else the one with the fewest
-const exFor = p => { const n = starsOf(p.id); if (st.run && st.run.id == p.id && ORDER.includes(st.run.ex)) return st.run.ex; return onlyCopy() ? 'copy' : ORDER[n.indexOf(Math.min(...n))]; };
+// Half-done exercises: one place for each text and exercise, the newest at the end
+const lastRun = id => st.runs.filter(r => r.id == id && (!onlyCopy() || r.ex == 'copy')).at(-1);
+const dropRun = (id, ex) => { st.runs = st.runs.filter(r => r.id != id || r.ex != ex); };
+const exFor = p => { const n = starsOf(p.id), r = lastRun(p.id); if (r) return r.ex; return onlyCopy() ? 'copy' : ORDER[n.indexOf(Math.min(...n))]; };
 const full = p => onlyCopy() ? starsOf(p.id)[0] > 4 : sum(starsOf(p.id)) > 14;
 // The passage after this one, see nextText. When all is done: one that can still get stars, near this level
 const following = (id, l) => Progress.nextText(PASSAGES, st.game, { id, level: l, copy: onlyCopy() }) || [...PASSAGES].sort((a, b) => (b.level >= l) - (a.level >= l) || (a.level < l ? b.level - a.level : 0)).find(p => p.id != id && !full(p));
@@ -229,7 +232,7 @@ const following = (id, l) => Progress.nextText(PASSAGES, st.game, { id, level: l
 const weakOpen = id => !Progress.firm(st.game, id, onlyCopy()) && (st.game.log.at(-1) || {}).id != id;
 // The passage behind the big button: the one the student is in, else the one after it
 function nextUp() {
-  if (P && !P.own && P.level == level && (st.run && st.run.id == P.id || !full(P) && starsOf(P.id).includes(0) && !onlyCopy() || !starsOf(P.id)[0] || weakOpen(P.id))) return P;
+  if (P && !P.own && P.level == level && (lastRun(P.id) || !full(P) && starsOf(P.id).includes(0) && !onlyCopy() || !starsOf(P.id)[0] || weakOpen(P.id))) return P;
   return following(P && !P.own && P.level == level ? P.id : '', level) || PASSAGES.find(p => !full(p));
 }
 // The very first visit: one question that finds the level. No account, no form.
@@ -296,7 +299,7 @@ function canHide() {
 }
 // anew: from the beginning. Else a run that was stopped in this passage and exercise goes on.
 function start({ run = null, against = 0, anew = against > 0 } = {}) {
-  const ex = exercise(), old = st.run, back = !anew && !run && kind == 'page' && !!old && old.id == P.id && old.ex == ex && old.n == text.chars.length && Number.isInteger(old.pos) && old.pos > 0;
+  const ex = exercise(), old = kind == 'page' && st.runs.find(r => r.id == P.id && r.ex == ex), back = !anew && !run && kind == 'page' && !!old && old.n == text.chars.length && Number.isInteger(old.pos) && old.pos > 0;
   if (back) round = Number.isInteger(old.round) ? old.round : 0;
   only = ex == 'copy' ? null : ex == 'gaps' ? gaps(kind == 'page' ? [...P.s] : text.chars, text.words, canHide(), round) : canHide();
   if (only && !only.includes(true)) only = null;
@@ -305,7 +308,7 @@ function start({ run = null, against = 0, anew = against > 0 } = {}) {
   order = text.chars.flatMap((c, i) => typer.asked[i] ? [i] : []);
   ms = 0; since = 0; composing = false; taken = 0; longest = row; race = against;
   if (back && order.some(i => i >= old.pos)) run = old;
-  if (run) { typer.pos = run.pos; typer.skip(); typer.misses = wholeNumbers(run.misses); typer.hints = isObj(run.hints) ? run.hints : {}; ms = Math.max(0, Number(run.ms) || 0); } else if (anew && kind == 'page') st.run = null;
+  if (run) { typer.pos = run.pos; typer.skip(); typer.misses = wholeNumbers(run.misses); typer.hints = isObj(run.hints) ? run.hints : {}; ms = Math.max(0, Number(run.ms) || 0); } else if (anew && kind == 'page') dropRun(P.id, ex);
   if (kind == 'page') save();
   read = new Set; tell = '';
   calm(); $('box').value = ''; $('end').hidden = $('stamp').hidden = true; $('bar').hidden = false; hidePop();
@@ -450,7 +453,7 @@ function sayWords(typed) {
 function keepRun() {
   if (kind != 'page' || !P || !typer || typer.done || !typer.pos || !elapsed()) return;
   st.game.run = Math.max(st.game.run, longest);
-  st.run = { id: P.id, ex: typer.ex, round, n: text.chars.length, pos: typer.pos, misses: typer.misses, hints: typer.hints, ms: Math.round(elapsed()) };
+  dropRun(P.id, typer.ex); st.runs = [...st.runs, { id: P.id, ex: typer.ex, round, n: text.chars.length, pos: typer.pos, misses: typer.misses, hints: typer.hints, ms: Math.round(elapsed()) }].slice(-100);
   save();
 }
 
@@ -662,7 +665,7 @@ function finish() {
   st.words = Progress.learn(st.words, done, { fresh: page ? newWords() : [], memory: !page || ex != 'copy' || mode() == 'speak' });
   const left = toReview().length, fixed = cleared(had, done);
   const { state, won } = Progress.add(st.game, { kind: page ? 'page' : 'words', id: page ? P.id : '', ex: ORDER.indexOf(ex), own: page && !!P.own, total: typer.total, slips: ix.length, run: longest, fixed, cpm: ex == 'copy' ? s.cpm : 0 });
-  st.game = state; if (page) st.run = null;
+  st.game = state; if (page) dropRun(P.id, ex);
   const best = page ? st.best[P.id] || 0 : 0, record = ex == 'copy' && page && s.cpm > best;
   if (record) st.best[P.id] = s.cpm;
   save();
@@ -885,7 +888,7 @@ function editPage(page) {
 }
 function deletePage(page) {
   if (!confirm(`Delete “${page.title}” and its stars?`)) return;
-  pages = pages.filter(p => p.id != page.id); st.run = null; forget(page);
+  pages = pages.filter(p => p.id != page.id); st.runs = st.runs.filter(r => !r.id.startsWith(page.id + '-')); forget(page);
   savePages(); save(); goHome('mine');
 }
 
@@ -1013,7 +1016,7 @@ async function loadCopy(file) {
   if (!isObj(o) || o.app != KEY || !isObj(o.st) || !Array.isArray(o.pages)) return alert('This file is not a copy from this site, or it is damaged. Nothing was changed. Choose a file that “Save a copy” made.');
   const copy = tidy(o.st), more = tidyPages(o.pages);
   if (!confirm(`Replace the progress on this device (${plural(st.game.points, 'point')}) with this copy (${plural(copy.game.points, 'point')}, ${plural(more.length, 'page')})? Your pages here stay.`)) return;
-  st = copy; pages = tidyPages([...more, ...pages]); st.run = null; Sound.on = st.sound;
+  st = copy; pages = tidyPages([...more, ...pages]); st.runs = []; Sound.on = st.sound;
   if (![save(), savePages()].every(Boolean)) alert('This browser could not save the copy. It will be gone when you close the site.'); P = null; load(find(st.id) ? st.id : '1-1'); openMe();
 }
 
@@ -1430,7 +1433,8 @@ function renew() { if (!game) area == 'me' && $('teach').hidden ? openMe() : men
 // A new day does not start with the exercise that is finished already, but with the next one of that text, then with the next text
 function moveOn() {
   const at = PASSAGES.findIndex(p => p.id == st.id), had = starsOf(st.id), k = onlyCopy() ? -1 : had.indexOf(0);
-  if (at < 0 || st.run && st.run.id == st.id || st.game.days[Progress.day(Date.now())] || !had[onlyCopy() ? 0 : ORDER.indexOf(st.ex)]) return;
+  if (lastRun(st.id)) return st.ex = lastRun(st.id).ex;
+  if (at < 0 || st.game.days[Progress.day(Date.now())] || !had[onlyCopy() ? 0 : ORDER.indexOf(st.ex)]) return;
   if (k >= 0) return st.ex = ORDER[k];
   if (weakOpen(st.id)) return st.ex = exFor(PASSAGES[at]);
   const p = Progress.nextText(PASSAGES, st.game, { id: st.id, level: PASSAGES[at].level, copy: onlyCopy() });      // never back down to an easier level
@@ -1439,7 +1443,7 @@ function moveOn() {
 const work = placed();                             // asked now: the waiting screen clears it
 function boot() {
   load(find(st.id) ? st.id : '1-1'); if (!work) goHome();
-  up = true; if (!openLink() && !work && !st.met && !st.game.done && !st.run && !pages.length) welcome();
+  up = true; if (!openLink() && !work && !st.met && !st.game.done && !st.runs.length && !pages.length) welcome();
 }
 Sound.on = st.sound; fit(); moveOn();
 ready(() => { const d = fetchSaved(DRAFT); if (window.Lesson && isObj(d) && typeof d.text == 'string' && d.text.trim()) { editing = pages.find(p => p.id == d.id) || null; openCheck({ title: String(d.title || ''), text: d.text, note: 'You had not finished this text.' }); first = ''; } });
