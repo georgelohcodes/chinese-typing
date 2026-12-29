@@ -11,7 +11,7 @@
     "cast": "node test/world/cast.js",
     "bundle": "node bundle.js",
     "docs": "node -e \"const f=require('fs');f.rmSync('docs',{recursive:true,force:true});f.cpSync('dist/site','docs',{recursive:true});f.writeFileSync('docs/.nojekyll','')\"",
-    "live": "git fetch origin gh-pages:refs/remotes/origin/gh-pages && git push origin $(git commit-tree HEAD:docs -p origin/gh-pages -m \"New version of the site\"):refs/heads/gh-pages"
+    "live": "git fetch origin gh-pages:refs/remotes/origin/gh-pages && new=$(git commit-tree HEAD:docs -p origin/gh-pages -m \"New version of the site\") && test -n \"$new\" && git push origin $new:refs/heads/gh-pages"
   },
   "keywords": [],
   "author": "",
