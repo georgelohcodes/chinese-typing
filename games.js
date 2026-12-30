@@ -234,7 +234,11 @@ window.Games = (() => {
       pace += (Math.min(8000, s.clock - since) - pace) * .3; since = s.clock;
       g.note(d.w, true);
       d.typed.textContent = d.w.p.join('');
-      if (s.row > 2) d.node.append(combo(s.row, d.from * (H - d.high) < 30 ? 'g-under' : ''));
+      if (s.row > 2) {
+        const e = combo(s.row, d.from * (H - d.high) < 30 ? 'g-under' : ''), mid = d.left * (W - d.wide) + d.wide / 2;
+        d.node.append(e); const half = e.offsetWidth / 2 + 4;
+        e.style.left = Math.max(half, Math.min(W - half, mid)) - mid + d.wide / 2 + 'px';       // at the edge it moves in, so that it can be read
+      }
       if (has.has('thunder') && s.row % 5 == 0 && s.right < GOAL) { clouds(); g.sound('thunder'); move(sky, ['none', 'translateY(4px)', 'none'], 180); }
       last.replaceChildren(el('b', '', d.w.z), ` ${d.w.p.join('')} ${meaning(d.w)}`);
       paint(); bump(count);
