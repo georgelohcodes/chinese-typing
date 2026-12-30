@@ -157,7 +157,7 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
     ['three waves: a rest after 10 and 20 words, one of three helpers, the clock stands', PHONE, async (p, h) => {
       await h.start('rain'); await h.open(); const seen = [];
       for (const n of [10, 20]) {
-        while (!await h.rest()) { const f = await h.falling(); if (f.length) await h.type(f[0]); await h.wait(100); }
+        while (!await h.rest()) { const f = await h.falling(); if (f.length) await h.type(f[0]); eq.ok(await p.$$eval('.g-word em', e => e.every(x => { const c = x.parentNode.getBoundingClientRect().left + x.offsetLeft, w = x.offsetWidth / 2; return c - w >= 0 && c + w <= innerWidth; })), 'the label is not cut off'); await h.wait(100); }
         eq.equal(await h.right(), n); eq.deepEqual(await h.falling(), []); await h.wait(500);
         const names = await p.$$eval('.g-rest strong', e => e.map(x => x.textContent.slice(2))); eq.equal(new Set(names).size, 3); eq.ok(!names.includes('Heart'), 'no life is missing'); eq.ok(!names.some(x => seen.includes(x)), 'not one the student has');
         eq.deepEqual(await inside(p, RAIN.concat(['.g-rest button:nth-of-type(1)', '.g-rest button:nth-of-type(3)']), 0, 760), []); await h.snap('rain-rest-' + n);
