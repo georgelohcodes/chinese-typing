@@ -80,6 +80,7 @@ async function rain(p) {      // type the words that fall
   await tap(p, 'letters'); await openGame(p, 0);
   const say = await p.evaluate(() => Object.fromEntries(Games.levelWords({ level: 1 }, 1e5).map(w => [w.z, w.p.map(Engine.plain).join('')])));
   for (const t = Date.now(); Date.now() - t < 45000 && await p.isHidden('#gover'); await sleep(20)) {
+    if (await p.isVisible('.g-rest')) await p.keyboard.type('1');      // a helper after each wave
     const z = await p.evaluate(() => (document.querySelector('.g-word.g-now .g-face') || {}).textContent); if (z) await p.keyboard.type(say[z]);
   }
   return gameOver(p);

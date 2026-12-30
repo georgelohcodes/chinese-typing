@@ -39,7 +39,8 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       compose: async (...steps) => { for (const t of steps) await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); },
       right: async () => +(await p.textContent('.g-count b')), box: () => p.inputValue('.g-field'), ended: () => p.evaluate(() => ended),
       lives: () => p.$$eval('.g-lives i:not(.g-gone)', e => e.length),
-      until: async n => { for (let i = 0; i < 60; i++) { const f = await h.falling(); if (f.length >= n) return f; await h.wait(200); } throw Error('never ' + n + ' words'); },
+      rest: () => p.locator('.g-rest').isVisible(),
+      until: async n => { for (let i = 0; i < 60; i++) { if (await h.rest()) await h.type('1'); const f = await h.falling(); if (f.length >= n) return f; await h.wait(200); } throw Error('never ' + n + ' words'); },
       hide: () => p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }),
       snap: async n => shots && p.screenshot({ path: shots + '/' + n + '.png' })
     };
@@ -100,7 +101,7 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       const how = { 女儿: 'nuer', 绿: 'lv', 旅行: 'luxing' };
       for (let i = 1; i < 7; i++) {
         const [w] = await h.until(1);
-        if (w == '旅行') { await p.keyboard.type('luq'); eq.equal(await h.box(), 'lu'); eq.equal(await p.textContent('.g-now > i'), 'lu'); await p.keyboard.type('xing'); } else await p.keyboard.type(how[w]);
+        if (w == '旅行') { await p.keyboard.type('luq'); eq.equal(await h.box(), 'lu'); eq.match(await p.textContent('.g-now > i'), /^lu$|^lǚxíng$/, 'the letters, or in the sun the pinyin'); await p.keyboard.type('xing'); } else await p.keyboard.type(how[w]);
         eq.equal(await h.right(), i, w); eq.equal(await h.box(), ''); how.绿 = 'lu'; how.女儿 = 'nver';
       }
       eq.equal(await h.lives(), 3);
@@ -133,7 +134,7 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
           requestAnimationFrame(look);
         })();
       }, way);
-      for (let i = 0; i < 29; i++) { await p.keyboard.type(way[(await h.until(1))[0]]); await h.wait(i < 14 ? 300 : 3200); }
+      for (let i = 0; i < 29; i++) { { const [z] = await h.until(1); await p.keyboard.type(way[z]); } await h.wait(i < 14 ? 300 : 3200); }
       eq.deepEqual(await p.evaluate(() => bad), []); eq.ok(await p.evaluate(() => most) >= 3, 'several at once');
     }],
     ['three lives, then the end', PHONE, async (p, h) => {
@@ -142,9 +143,9 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       const lost = (await h.until(1))[0];
       for (let i = 0; i < 80 && await h.lives() == 3; i++) await h.wait(200);
       eq.equal(await h.lives(), 2); eq.ok((await p.textContent('.g-fell')).includes(THREE.find(x => x.z == lost).en), 'its meaning'); await h.wait(300); await h.snap('rain-lost');
-      for (let i = 0; i < 200 && await h.lives(); i++) await h.wait(200);
+      for (let i = 0; i < 400 && await h.lives(); i++) await h.wait(200);
       eq.equal(await h.lives(), 0); eq.equal(await h.ended(), null, 'the last word stays a moment'); await h.wait(2300);
-      const r = await h.ended(); eq.equal(r.name, 'rain'); eq.equal(r.right, 1); eq.equal(r.wrong, 3); eq.equal(r.run, 1); eq.equal(r.results.find(x => x.z == lost).ok, false); eq.ok(r.ms > 35000 && r.ms < 60000, r.ms + ' ms');
+      const r = await h.ended(); eq.equal(r.name, 'rain'); eq.equal(r.right, 1); eq.equal(r.wrong, 3); eq.equal(r.run, 1); eq.equal(r.results.find(x => x.z == lost).ok, false); eq.ok(r.ms > 35000 && r.ms < 75000, r.ms + ' ms');
       eq.deepEqual(await p.evaluate(() => sounds), ['right', 'wrong', 'wrong', 'wrong', 'end']);
     }],
     ['30 words clear a round, also with only 3 words', PC, async (p, h) => {
@@ -152,6 +153,68 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       while (await h.right() < 30) { await h.type((await h.until(1))[0]); await h.wait(100); }
       await h.wait(400); await h.snap('rain-won'); await h.wait(1200);
       const r = await h.ended(); eq.equal(r.right, 30); eq.equal(r.run, 30); eq.equal(r.wrong, 0); eq.deepEqual(r.results.map(x => x.ok), [true, true, true]);
+    }],
+    ['three waves: a rest after 10 and 20 words, one of three helpers, the clock stands', PHONE, async (p, h) => {
+      await h.start('rain'); await h.open(); const seen = [];
+      for (const n of [10, 20]) {
+        while (!await h.rest()) { const f = await h.falling(); if (f.length) await h.type(f[0]); await h.wait(100); }
+        eq.equal(await h.right(), n); eq.deepEqual(await h.falling(), []); await h.wait(500);
+        const names = await p.$$eval('.g-rest strong', e => e.map(x => x.textContent.slice(2))); eq.equal(new Set(names).size, 3); eq.ok(!names.includes('Heart'), 'no life is missing'); eq.ok(!names.some(x => seen.includes(x)), 'not one the student has');
+        eq.deepEqual(await inside(p, RAIN.concat(['.g-rest button:nth-of-type(1)', '.g-rest button:nth-of-type(3)']), 0, 760), []); await h.snap('rain-rest-' + n);
+        await h.type('9'); await h.type('好'); eq.equal(await h.box(), ''); await h.wait(60000); eq.ok(await h.rest(), 'it waits'); eq.equal(await h.lives(), 3);
+        if (n == 10) { await p.locator('.g-rest button').nth(1).tap(); seen.push(names[1]); } else { await h.type('３'); seen.push(names[2]); }
+        eq.ok(!await h.rest()); eq.ok(!await p.isVisible('.g-cover'), 'the keyboard stays'); eq.ok(await p.evaluate(() => document.activeElement.className == 'g-field'));
+        eq.equal(await p.$$eval('.g-kit span:not(.g-sun)', e => e.length), seen.length); await h.wait(1000); eq.equal((await h.falling()).length > 0, true, 'the rain goes on');
+      }
+      while (await h.right() < 30) { const f = await h.falling(); if (f.length) await h.type(f[0]); await h.wait(100); }
+      await h.wait(700); await p.locator('.g-box').tap(); const r = await h.ended(); eq.ok(r, 'a tap goes on at once'); eq.equal(r.right, 30); eq.ok(r.ms < 110000, 'the rest is not playing time: ' + r.ms);
+    }],
+    ['a wave ends with a word still open in the keyboard: 1, 2, 3 and the next words still work', PHONE, async (p, h) => {
+      await h.start('rain'); await h.open(); while (await h.right() < 9) { const f = await h.falling(); if (f.length) await h.type(f[0]); await h.wait(100); }
+      const [z] = await h.until(1); await h.cdp.send('Input.insertText', { text: z }); await h.compose('n', 'ni'); await h.wait(100); eq.ok(await h.rest());
+      await h.compose(''); await h.type('1'); if (await h.rest()) await h.type('1'); eq.ok(!await h.rest(), 'the helper is taken'); const n = await h.right(); await h.type((await h.until(1))[0]); eq.equal(await h.right(), n + 1);
+    }],
+    ['each helper does what it says', PC, async (p, h) => {
+      const to = async id => {                                       // play until the first rest, with this helper on offer
+        for (let t = 0; t < 40; t++) {
+          await h.start('rain'); if (id == 'Heart') for (let i = 0; i < 100 && await h.lives() > 2; i++) await h.wait(200);
+          while (!await h.rest()) { const f = await h.falling(); if (f.length) await h.type(f[0]); await h.wait(100); }
+          const n = await p.$$eval('.g-rest strong', (e, id) => e.findIndex(x => x.textContent.includes(id)), id);
+          if (n > -1) { const had = await h.lives(); await h.type(String(n + 1)); await h.wait(50); return had; } await p.evaluate(() => g.stop());
+        } throw Error('never offered: ' + id);
+      }, done = () => p.evaluate(() => g.stop());
+      eq.equal(await to('Heart'), 2); eq.equal(await h.lives(), 3); await done();
+      await to('Lantern'); await h.until(1); await h.wait(100); eq.ok(await p.$eval('.g-word:not(.g-lost):not(.g-hit) > i', e => e.textContent.length), 'pinyin at once'); await done();
+      const lives = (await to('Umbrella'), await h.lives()); for (let i = 0; i < 200 && !await p.isVisible('.g-fell'); i++) await h.wait(200);
+      eq.equal(await h.lives(), lives); eq.match(await p.textContent('.g-fell'), /No life lost/); await done();
+      await to('Thunder'); let row = await p.$eval('.g-row b', e => +e.textContent); while (row % 5 != 4) { await h.type((await h.until(1))[0]); row++; } const two = await h.until(2); await h.type(two[0]); eq.deepEqual(await h.falling(), []); eq.ok(await p.evaluate(() => sounds.includes('thunder'))); await done();
+      await to('Wind'); const w = await h.until(2); await h.wait(2500); const top = z => p.evaluate(z => [...document.querySelectorAll('.g-word:not(.g-hit):not(.g-lost)')].find(e => e.querySelector('.g-face').textContent == z).getBoundingClientRect().top, z), a = await top(w[1]); await h.type(w[0]); eq.ok(await top(w[1]) < a - 20, 'blown up'); await done();
+    }],
+    ['a gold word: ten seconds of sun, no life lost when missed or in the sun; a word about to land warns', PC, async (p, h) => {
+      const gold = async () => { for (let i = 0; i < 900; i++) { const z = await p.$$eval('.g-gold:not(.g-hit):not(.g-lost) .g-face', e => e[0]?.textContent); if (z) return z; const f = await h.falling(); if (f.length) await h.type(f[0]); await h.wait(100); } throw Error('no gold'); };
+      await h.start('rain'); await gold(); await h.snap('rain-gold'); let low = false; const wrong = () => p.evaluate(() => sounds.filter(x => x == 'wrong').length);
+      for (let i = 0; i < 100 && await p.$('.g-gold:not(.g-lost)'); i++) { const f = await h.falling(), z = await p.$$eval('.g-gold .g-face', e => e[0].textContent); for (const x of f) if (x != z) await h.type(x); await h.wait(100); }
+      eq.equal(await h.lives(), 3); eq.equal(await wrong(), 0); await p.evaluate(() => g.stop());
+      await h.start('rain'); await h.type(await gold()); await h.wait(100); eq.match(await p.textContent('.g-sun'), /Sun (9|10)/); await h.snap('rain-sun');
+      await h.wait(7500); eq.ok(await p.isVisible('.g-soon'), 'it warns before it ends: ' + await p.textContent('.g-top') + await p.innerHTML('.g-kit') + await h.rest() + await p.isVisible('.g-cover')); await h.wait(3000); eq.equal(await p.$('.g-sun'), null);
+      for (let i = 0; i < 200 && await h.lives() == 3; i++) { if (await p.$('.g-low')) { if (!low) await h.snap('rain-low'); low = true; } await h.wait(100); }
+      eq.ok(low); eq.ok(await h.lives() < 3);
+    }],
+    ['the last life: a gold word can bring one back, once', PC, async (p, h) => {
+      await h.start('rain'); for (let i = 0; i < 400 && await h.lives() > 1; i++) await h.wait(200);
+      let z; for (let i = 0; i < 60 && !z; i++) { z = await p.evaluate(() => { const e = [...document.querySelectorAll('.g-gold')].find(e => e.textContent.includes('+1 life')); return e && e.querySelector('.g-face').textContent; }); if (!z) await h.wait(100); }
+      await h.type(z); eq.equal(await h.lives(), 2); for (let i = 0; i < 400 && await h.lives() > 1; i++) await h.wait(200);
+      await h.wait(5000); eq.equal(await p.evaluate(() => [...document.querySelectorAll('.g-gold')].some(e => e.textContent.includes('+1 life'))), false);
+      for (let i = 0; i < 400 && await h.lives(); i++) await h.wait(200); await h.wait(2300); const r = await h.ended(); eq.equal(r.right, 1); eq.equal(r.wrong, 4);
+    }],
+    ['after a lost round: how near it was, true numbers, Play again right below', PHONE, async (p, h) => {
+      await p.reload(); await p.waitForFunction(() => window.Games && window.HSK); await h.wait(500); await p.evaluate(() => { const s = Games.start; Games.start = (n, o) => { window.over = o.onEnd; return s(n, o); }; });
+      const lose = async right => { await p.evaluate(right => over({ name: 'rain', right, wrong: 3, run: 2, results: [], ms: 9000, goal: 30 }), right); await h.wait(1600); };
+      await p.click('[data-area=games]'); await p.click('#gfrom button:nth-child(1)'); await p.locator('#glist .main').first().tap();
+      await lose(24); eq.equal(await p.textContent('#gclose b'), '24 of 30. 6 more words to clear HSK 1'); eq.equal(await p.$('#gclose u'), null);
+      await p.tap('#gagain'); await lose(20); eq.equal(await p.textContent('#gclose b'), '20 of 30. 5 more words to beat your best'); eq.equal(await p.$eval('#gclose u', e => e.style.left), '80%'); await h.snap('rain-close');
+      eq.ok(await p.$eval('#gagain', e => e.getBoundingClientRect().bottom) < 760, 'seen without scrolling');
+      await p.tap('#gagain'); await lose(30); eq.equal(await p.$eval('#gclose', e => e.children.length), 0);
     }],
     ['letters where a Chinese keyboard is expected: a tip', PC, async (p, h) => {
       await h.start('rain', { words: THREE }); const [w] = await h.until(1);
@@ -212,7 +275,7 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       await p.reload(); await p.waitForFunction(() => window.Games && window.HSK); await h.wait(500);
       await p.click('[data-area=games]'); await p.click('#gfrom button:nth-child(5)'); await p.click('#glist .main'); await h.wait(100);
       while (!await p.isVisible('#gover')) {
-        const f = await h.falling(); if (!f.length) { await h.wait(200); continue; }
+        if (await h.rest()) await h.type('2'); const f = await h.falling(); if (!f.length) { await h.wait(200); continue; }
         for (const w of f) eq.equal(await p.evaluate(w => Lesson.known(w), w), 5, w); await h.type(f[0]);
       }
       eq.equal(await p.textContent('#goh'), 'HSK 5 cleared'); await h.snap('rain-cleared'); await p.click('#gup'); eq.equal(await p.evaluate(w => Lesson.known(w), (await h.until(1))[0]), 6);

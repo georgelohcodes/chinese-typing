@@ -63,7 +63,7 @@
 <div id="bar"><div class="in">
 <div class="row"><button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span>Speak</span></button><input id="box" type="text" aria-label="Type here" aria-describedby="msg" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
 <button id="hint">Hint</button>
-<div class="nums"><span><b id="row">0</b> in a row</span><span>Time <b id="time">0:00</b></span><span>Mistakes <b id="miss">0</b></span></div></div>
+<div class="nums"><span><b id="row">0</b> in a row</span><span hidden><b id="gap">0</b> ahead</span><span>Time <b id="time">0:00</b></span><span>Mistakes <b id="miss">0</b></span></div></div>
 <p id="msg" role="status"></p></div></div>
 <section id="end" class="over" hidden><div class="in"><h2 id="endh" tabindex="-1"></h2>
 <div id="five"></div><p id="tip"></p>
@@ -101,10 +101,11 @@
 <div class="seg" id="gfrom" role="group" aria-label="Words from"></div><div id="glist"></div></div>
 <div id="stage" hidden></div>
 <div id="gover" class="over" hidden><div class="in"><h2 id="goh" tabindex="-1"></h2>
+<div id="gclose" class="near"></div>
+<div class="row"><button id="gup" class="main" hidden></button><button id="gagain" class="main">Play again</button><button id="gother">Back to games</button></div>
 <div id="gwon"></div>
 <div class="big"><div><b id="gright"></b>words right</div><div><b id="grun"></b>in a row</div><div><b id="gbest"></b>your best</div></div>
-<div id="gmissed" class="missed"></div><div id="gnear" class="near"></div>
-<div class="row"><button id="gup" class="main" hidden></button><button id="gagain" class="main">Play again</button><button id="gother">Back to games</button></div></div></div>
+<div id="gmissed" class="missed"></div><div id="gnear" class="near"></div></div></div>
 </section>
 <section id="privacy" class="in sec" hidden>
 <button id="unprivacy" class="back">Back</button>

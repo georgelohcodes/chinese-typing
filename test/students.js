@@ -269,13 +269,14 @@ async function gameOver(s, name, right, run, words) {
 async function rain(s) {
   await s.open(); await openGame(s, 0); const { p, u } = s, sound = {}, words = new Map; let right = 0, row = 0, run = 0, seen = 0;
   Object.assign(sound, await p.evaluate(l => Object.fromEntries(Games.levelWords({ level: l }, 1e5).map(w => [w.z, w.p.map(Engine.plain).join('')])), +s.where.slice(4)));
-  await p.evaluate(() => { window.landed = []; new MutationObserver(all => { for (const { target: e } of all) if (e.classList.contains('g-lost') && !e.told) { e.told = true; landed.push(e.querySelector('.g-face').textContent); } }).observe(document.querySelector('.g-sky'), { subtree: true, attributes: true, attributeFilter: ['class'] }); });
+  await p.evaluate(() => { window.landed = []; new MutationObserver(all => { for (const { target: e } of all) if (e.classList.contains('g-lost') && !e.classList.contains('g-away') && !e.told) { e.told = true; landed.push(e.querySelector('.g-face').textContent); } }).observe(document.querySelector('.g-sky'), { subtree: true, attributes: true, attributeFilter: ['class'] }); });
   const see = async () => {
-    const now = await p.evaluate(() => ({ landed, over: !!document.querySelector('.g-won') || !document.getElementById('gover').hidden, falling: [...document.querySelectorAll('.g-word:not(.g-hit):not(.g-lost) .g-face')].map(e => e.textContent) }));
+    const now = await p.evaluate(() => ({ landed, rest: !!document.querySelector('.g-rest:not([hidden])'), lives: document.querySelectorAll('.g-lives i:not(.g-gone)').length, over: !!document.querySelector('.g-won') || !document.getElementById('gover').hidden, falling: [...document.querySelectorAll('.g-word:not(.g-hit):not(.g-lost) .g-face')].map(e => e.textContent) }));
     for (const z of now.landed.slice(seen)) { row = 0; words.set(z, false); } seen = now.landed.length; return now;
   };
   for (let n = 0; n < 900; n++) {
-    let now = await see(); if (now.over || seen >= 3) break;
+    let now = await see(); if (now.over || !now.lives) break;
+    if (now.rest) { await s.s.send('Input.insertText', { text: '1' }); await s.pass(100); continue; }       // a helper after each wave
     const z = now.falling[0], py = sound[z]; if (!z) { await s.pass(150); continue; }
     for (let i = 3; now.falling.includes(z) && i < py.length + 3; i += 3) { await s.half(py.slice(0, i)); await s.wait(u.ms * 3); now = await see(); }
     if (now.falling.includes(z)) { await s.wait(u.pick); now = await see(); }

@@ -382,6 +382,10 @@ function ghost() {
   const at = race && (ms || since) ? order[Math.min(order.length - 1, Math.floor(elapsed() / 60000 * race))] : -1;
   for (const c of $('sheet').querySelectorAll('.ghost')) c.classList.remove('ghost');
   if (at >= 0 && cells[at]) cells[at].classList.add('ghost');
+  // How far ahead, in characters. While racing it stands where the time stands
+  const n = at < 0 ? 0 : order.filter(i => i < typer.pos).length - order.indexOf(at);
+  $('gap').parentNode.hidden = at < 0; $('time').parentNode.hidden = at >= 0;
+  $('gap').textContent = Math.abs(n); $('gap').nextSibling.textContent = n < 0 ? ' behind' : n ? ' ahead' : ' even';
 }
 
 // A phone keyboard can keep plain letters "open" while it guesses the word. Then the field must not be changed,
@@ -927,6 +931,14 @@ function playGame(name) {
   view('play'); $('gmenu').hidden = $('gover').hidden = true; $('stage').hidden = $('gquit').hidden = false; document.body.classList.add('playing'); fit(); scrollTo(0, 0);
   game = Games.start(name, { root: $('stage'), words, letters: st.letters, play: Sound.play, onLetters: () => { st.letters = true; save(); }, onEnd: r => gameOver(name, r) });
 }
+// How near it was: this round, the best one and the goal on one line. Only true numbers.
+function closeView(name, from, r, best) {
+  if (!r.goal || r.right >= r.goal) return [];
+  const beat = best >= r.right && best < r.goal, n = beat ? best - r.right + 1 : r.goal - r.right, clears = name == 'rain' && LEVELS.includes(from);
+  const bar = el('span', { className: 'fill' }, el('i')); bar.style.setProperty('--a', 0); bar.style.setProperty('--b', r.right / r.goal);
+  if (best > r.right) { const t = el('u'); t.style.left = Math.min(1, best / r.goal) * 100 + '%'; bar.append(t); }
+  return [el('b', { textContent: `${r.right} of ${r.goal}. ${plural(n, 'more word')} ${beat ? 'to beat your best' : clears ? `to clear ${fromName(from)}` : 'for a full round'}` }), bar];
+}
 function gameOver(name, r) {
   stopGame();
   const had = st.book, from = st.from || level, best = bestIn(name, from);
@@ -941,7 +953,7 @@ function gameOver(name, r) {
   $('gagain').className = up ? '' : 'main';
   $('gright').textContent = r.right; $('grun').textContent = r.run; $('gbest').textContent = Math.max(best, r.right);
   if (won.why.length == 1) won.why = [];      // the number is there already, as words right
-  $('gwon').replaceChildren(...wonView(won)); $('gnear').replaceChildren(...nearView(was));
+  $('gclose').replaceChildren(...closeView(name, from, r, best)); $('gwon').replaceChildren(...wonView(won)); $('gnear').replaceChildren(...nearView(was));
   $('gmissed').replaceChildren(...wordList(r.results.filter(x => !x.ok).map(x => [x.z, x.p.join('')])));
   $('gagain').onclick = () => playGame(name);
   $('gover').hidden = false; celebrate(won, 0); $('goh').focus({ preventScroll: true }); scrollTo(0, 0);
