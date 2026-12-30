@@ -149,6 +149,7 @@ h1{white-space:nowrap}#status[hidden]{display:none}#areas button{padding:8px 14p
 .idiom :nth-child(1){--n:0}.idiom :nth-child(2){--n:1}.idiom :nth-child(3){--n:2}.idiom :nth-child(4){--n:3}
 .near{max-width:560px;margin:18px 0 14px}.near b{font-size:18px}.near:empty{display:none}
 .fill{display:block;height:12px;margin-top:6px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.25)}
+.fill{position:relative}.fill u{position:absolute;top:0;bottom:0;width:4px;margin-left:-4px;background:#fff}
 .fill i{display:block;height:100%;background:#ffd24a;transform:scaleX(var(--b));transform-origin:0 0;animation:fill .9s .6s cubic-bezier(.2,.8,.3,1) backwards}
 .scraps{position:fixed;inset:0;z-index:7;overflow:hidden;pointer-events:none}
 .scraps i{position:absolute;top:-20px;height:15px;background:var(--seal);animation:fall 2s cubic-bezier(.25,.3,.7,1) both}.scraps .gold{background:#ffd24a}

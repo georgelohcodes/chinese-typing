@@ -47,6 +47,32 @@ position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(
 .g-field{display:block;width:100%;height:46px;padding:4px 14px;border:2px solid var(--done);border-radius:8px;background:var(--paper);color:var(--ink);font:400 22px/1.2 var(--han)}
 .g-box .g-field:focus{border-color:var(--focus);outline:1px solid var(--focus);outline-offset:0}
 .g-tip{position:absolute;left:6px;right:6px;bottom:100%;z-index:3;margin:0;padding:8px 14px;border-radius:8px;background:var(--now);color:var(--ink)}
+/* the longer the row, the louder */
+.g-box .g-five{font-size:18px;line-height:26px}.g-box .g-ten{font-size:21px;line-height:30px;background:var(--red);color:#fff}
+/* a word that lands within two seconds: a thick frame and a mark, not only a colour */
+.g-low .g-face{outline:4px dashed var(--bad);outline-offset:-4px;border-radius:3px;animation:g-low .4s ease-in-out infinite alternate}
+.g-low .g-face::before{content:"!";position:absolute;right:-11px;top:-13px;z-index:1;width:22px;border-radius:11px;background:var(--bad);color:var(--paper);font:700 16px/22px var(--read);text-align:center}
+@keyframes g-low{to{transform:translateX(3px)}}
+/* a bonus word */
+.g-gold .g-face{outline:4px solid var(--star,#b98300);outline-offset:1px;border-radius:3px}
+.g-tag{position:absolute;left:50%;top:-17px;z-index:1;transform:translateX(-50%);padding:0 8px;border-radius:10px;background:var(--star,#b98300);color:var(--paper);font:700 14px/20px var(--read);white-space:nowrap}
+.g-hit .g-tag{display:none}.g-hit .g-face,.g-lost .g-face{outline:0}
+.g-lost.g-away b{color:inherit;border-color:var(--grid)}.g-lost.g-away{animation:g-away .35s both}
+@keyframes g-away{to{opacity:0}}
+.g-sunny{background-color:color-mix(in srgb,var(--now) 30%,transparent)}
+/* the helpers the student has, and the sun's last seconds */
+.g-kit{position:absolute;z-index:1;right:8px;top:8px;display:flex;gap:5px;margin:0;pointer-events:none}
+.g-kit span{min-width:30px;padding:0 6px;border-radius:6px;background:var(--red);color:#fff;font:400 19px/30px var(--han);text-align:center}
+.g-kit .g-sun{background:var(--now);color:var(--ink);font:700 16px/30px var(--read);font-variant-numeric:tabular-nums}.g-kit .g-soon{animation:g-soon .5s infinite alternate}
+@keyframes g-soon{to{outline:3px solid var(--bad)}}
+/* the rest between two waves */
+.g-rest{position:absolute;inset:0;z-index:3;display:grid;grid-template-columns:repeat(3,minmax(0,250px));justify-content:center;align-content:safe center;gap:8px;overflow:auto;padding:8px;background:var(--paper)}
+.g-rest p{grid-column:1/-1;margin:0 0 2px;text-align:center;font-size:clamp(14px,2.2vh,20px)}
+.g-box .g-rest button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:64px;padding:7px 5px;border:2px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);text-align:center;white-space:normal}
+.g-rest button>b{flex:none;width:1.5em;border-radius:.2em .14em .24em .14em;background:var(--red);color:#fff;font:400 clamp(20px,5vh,44px)/1.5 var(--han)}
+.g-rest button span{font-size:14px;line-height:1.25;font-weight:400}.g-rest strong{display:block;font-size:15px}
+.g-box .g-rest button:active{background:var(--now)}@media(hover:hover){.g-box .g-rest button:hover{border-color:var(--focus);background:var(--grid2)}}
+.g-flat .g-rest button{flex-direction:row;text-align:left}
 /* a phone on its side with the keyboard open: the field moves up into the score line */
 .g-flat{display:grid;grid-template:60px minmax(0,1fr)/auto minmax(0,1fr) calc(100px + env(safe-area-inset-right));background:var(--blue)}
 .g-flat .g-top{grid-area:1/1;padding-right:8px}.g-flat .g-type{grid-area:1/2;background:none;padding:7px 0}.g-flat .g-mid{grid-area:2/1/3/4;background:var(--paper)}.g-flat .g-tip{bottom:auto;top:100%}
@@ -73,4 +99,4 @@ position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(
 .g-box .g-choice.g-yes{background:var(--red);color:#fff}.g-yes small{color:#fff}
 .g-box .g-choice.g-no{color:var(--bad)}.g-no b{text-decoration:line-through}
 @media(max-width:420px){.g-full .g-top{gap:0 11px}.g-box .g-choice{flex-direction:column;gap:0}}
-@media(prefers-reduced-motion:reduce){.g-box *,.g-face::after{animation-name:g-out!important}.g-gap>b,.g-won{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.g-box *,.g-face::after{animation-name:g-out!important}.g-gap>b,.g-won,.g-low .g-face,.g-kit .g-soon{animation:none!important}}
