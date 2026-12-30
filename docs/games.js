@@ -151,7 +151,8 @@ window.Games = (() => {
     fell.hidden = tip.hidden = rest.hidden = true; s.goal = GOAL; swap.type = 'button'; sky.lang = 'zh-Hans';
     Object.assign(field, { type: 'text', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go' });
     for (const [k, v] of [['autocorrect', 'off'], ['autocapitalize', 'off'], ['aria-label', 'Type the falling words']]) field.setAttribute(k, v);
-    mid.prepend(sky, kit, fell, rest); mid.after(el('div', 'g-type', tip, field));
+    sky.append(kit); mid.prepend(sky, fell, rest); mid.after(el('div', 'g-type', tip, field));
+    // kit lies in the sky, before the words: they fall in front of it
     const hint = () => { field.placeholder = letters ? 'Pinyin, like nihao' : 'Type the words here'; };
 
     // The pace follows the student: more and faster while words are cleared, slower after a miss

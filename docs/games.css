@@ -61,7 +61,7 @@ position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(
 @keyframes g-away{to{opacity:0}}
 .g-sunny{background-color:color-mix(in srgb,var(--now) 30%,transparent)}
 /* the helpers the student has, and the sun's last seconds */
-.g-kit{position:absolute;z-index:1;right:8px;top:8px;display:flex;gap:5px;margin:0;pointer-events:none}
+.g-kit{position:absolute;right:8px;top:8px;display:flex;gap:5px;margin:0;pointer-events:none}
 .g-kit span{min-width:30px;padding:0 6px;border-radius:6px;background:var(--red);color:#fff;font:400 19px/30px var(--han);text-align:center}
 .g-kit .g-sun{background:var(--now);color:var(--ink);font:700 16px/30px var(--read);font-variant-numeric:tabular-nums}.g-kit .g-soon{animation:g-soon .5s infinite alternate}
 @keyframes g-soon{to{outline:3px solid var(--bad)}}
