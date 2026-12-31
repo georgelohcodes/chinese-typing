@@ -1,4 +1,4 @@
-/* Word rain and Same sound. Colours come from the variables on :root in index.html. */
+/* Word rain, Sentence stack and Same sound. Colours come from the variables on :root in index.html. */
 .g-box{--red:var(--seal,#c42a1c);--han:"Kaiti SC",STKaiti,KaiTi,"PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif;--read:var(--py,system-ui,sans-serif);
 position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(min(1240px,100%) - 2*max(16px,3vw));margin:16px auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:16px;line-height:1.35}
 .g-box [hidden]{display:none!important}
@@ -23,6 +23,8 @@ position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(
 .g-word i{position:absolute;left:50%;bottom:0;min-width:100%;height:20px;transform:translateX(-50%);text-align:center;white-space:nowrap;font:normal 600 15px/18px var(--read);color:var(--done);background:linear-gradient(var(--done),var(--done)) 0 100%/calc(var(--p,0)*100%) 3px no-repeat}
 .g-word u{position:absolute;left:0;right:1px;bottom:20px;height:6px;background:var(--done);transform-origin:0 0}
 .g-now b{background:var(--now)}
+/* typed already, one character at a time */
+.g-face .g-got{color:#fff;background:var(--red);border-color:var(--red)}.g-lost .g-got{color:var(--bad);background:var(--paper)}
 .g-hit,.g-lost{z-index:2}
 .g-word.g-hit i{color:var(--ink);background:none;animation:g-out .65s both}.g-hit u{display:none}
 .g-hit .g-face{border-radius:7px 5px 8px 5px;background:var(--red);animation:g-stamp .65s both}
@@ -61,7 +63,7 @@ position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(
 @keyframes g-away{to{opacity:0}}
 .g-sunny{background-color:color-mix(in srgb,var(--now) 30%,transparent)}
 /* the helpers the student has, and the sun's last seconds */
-.g-kit{position:absolute;right:8px;top:8px;display:flex;gap:5px;margin:0;pointer-events:none}
+.g-kit{position:absolute;right:max(8px,env(safe-area-inset-right));top:8px;display:flex;gap:5px;margin:0;pointer-events:none}
 .g-kit span{min-width:30px;padding:0 6px;border-radius:6px;background:var(--red);color:#fff;font:400 19px/30px var(--han);text-align:center}
 .g-kit .g-sun{background:var(--now);color:var(--ink);font:700 16px/30px var(--read);font-variant-numeric:tabular-nums}.g-kit .g-soon{animation:g-soon .5s infinite alternate}
 @keyframes g-soon{to{outline:3px solid var(--bad)}}
@@ -76,6 +78,27 @@ position:relative;display:flex;flex-direction:column;overflow:hidden;width:calc(
 /* a phone on its side with the keyboard open: the field moves up into the score line */
 .g-flat{display:grid;grid-template:60px minmax(0,1fr)/auto minmax(0,1fr) calc(100px + env(safe-area-inset-right));background:var(--blue)}
 .g-flat .g-top{grid-area:1/1;padding-right:8px}.g-flat .g-type{grid-area:1/2;background:none;padding:7px 0}.g-flat .g-mid{grid-area:2/1/3/4;background:var(--paper)}.g-flat .g-tip{bottom:auto;top:100%}
+
+/* Sentence stack: empty squares for the line, the pieces fall into them. --g is the size of a square */
+.g-slot{position:absolute;left:0;top:0;display:flex;height:var(--g)}.g-shift .g-slot{transition:transform .25s}
+.g-slot b{display:grid;place-items:center;width:var(--g);border:1px dashed var(--grid);background:var(--paper);font:400 calc(var(--g)*.7)/1 var(--han)}
+.g-slot s{display:grid;place-items:end center;width:calc(var(--g)*.5);text-decoration:none;font:400 calc(var(--g)*.6)/1.6 var(--han)}
+.g-aim b{border:2px dashed var(--done)}.g-here b{background:var(--now)}
+.g-set b{border:1px solid var(--grid);background:var(--grid2);animation:g-set .22s ease-out}
+.g-whole b{color:#fff;background:var(--red);border-color:var(--red)}
+@keyframes g-set{0%{transform:translateY(5px) scaleY(.86)}60%{transform:translateY(-2px)}}
+.g-drop i,.g-drop u,.g-stack .g-lost i{display:none}
+.g-base{position:absolute;left:0;right:0;bottom:0}
+.g-base div{height:var(--low);border-top:2px solid var(--paper);background:var(--soft);color:var(--paper);text-align:center;font:400 calc(var(--low)*.68)/calc(var(--low) - 2px) var(--han);overflow:hidden}
+.g-thin div{font-size:0}
+.g-next{align-items:center}.g-next small{color:var(--soft);font:600 14px/1 var(--read)}
+.g-kit.g-next span{background:var(--paper);color:var(--ink);border:1px solid var(--grid)}.g-kit.g-next span+span{opacity:.6}
+.g-box .g-shout{top:14%;font-size:18px;line-height:30px;animation-duration:1s}.g-box .g-shout.g-ten{font-size:21px}
+.g-tale{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;gap:8px;overflow:auto;padding:12px 18px;background:var(--paper);text-align:center}
+.g-tale::before,.g-tale::after{content:"";margin:auto}
+.g-tale b{padding:.1em .5em;border-radius:.2em .14em .24em .14em;background:var(--red);color:#fff;font:400 24px/1.4 var(--han)}
+.g-tale p{margin:0;max-width:26em;font:400 clamp(20px,3.4vh,30px)/1.6 var(--han)}.g-tale .g-en{max-width:40em;font:400 16px/1.45 var(--read)}
+.g-tale small{color:var(--soft);font-size:14px}
 
 /* Same sound */
 .g-line{flex:none;height:6px;background:var(--line)}
