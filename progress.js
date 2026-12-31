@@ -133,7 +133,7 @@
   }
 
   // One finished exercise or game.
-  // e: { kind: 'page' | 'words' | 'rain' | 'pick', id, ex: 0-2, own, total, slips, run, right, fixed }
+  // e: { kind: 'page' | 'words' | 'rain' | 'pick' | 'stack', id, ex: 0-2, own, total, slips, run, right, fixed }
   // Returns the new state and what was won: points by reason, stars, new seals, new rank.
   function add(saved, e, now = Date.now()) {
     const g = clean(saved), today = day(now), old = rank(g.points), won = { points: 0, why: [], stars: 0, better: 0, seals: [], rank: null, goal: false };
@@ -151,7 +151,7 @@
     }
     if (num(e.fixed)) { g.fixed += num(e.fixed); give(num(e.fixed) * 5, num(e.fixed) === 1 ? 'for 1 missed word cleared' : `for ${num(e.fixed)} missed words cleared`); }
     if (e.kind === 'rain') g.rain = Math.max(g.rain, right);
-    if (e.kind === 'pick') g.pick = Math.max(g.pick, num(e.run)); else if (e.kind !== 'rain') { g.run = Math.max(g.run, num(e.run)); g.chars += total; }
+    if (e.kind === 'pick') g.pick = Math.max(g.pick, num(e.run)); else if (e.kind !== 'rain' && e.kind !== 'stack') { g.run = Math.max(g.run, num(e.run)); g.chars += total; }
     g.done++;
     const d = g.days[today] || { p: 0, ok: false };
     d.p += won.points;

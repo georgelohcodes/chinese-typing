@@ -1,9 +1,11 @@
-// Two small games. Word rain: type the falling words. Pick the word: words with the same pinyin letters, one fits.
+// Three small games. Word rain: type the falling words. Sentence stack: type falling pieces of a sentence, out of order, until it is whole.
+// Pick the word: words with the same pinyin letters, one fits.
 // Needs engine.js, passages.js, hsk.js, meanings.js and vendor/pinyin-pro.js. The look is in games.css.
 window.Games = (() => {
   const { HAN, plain, spellings } = Engine;
   const list = [
     { name: 'rain', zh: '词雨', title: 'Word rain', about: 'Type each word before it lands. Three lives, three waves. A gold word is a bonus: it falls fast, but costs no life.', keyboard: true },
+    { name: 'stack', zh: '造句', title: 'Sentence stack', about: 'Pieces of a text fall out of order. Type each one and it drops into its place. A miss adds a layer of stone. Four layers end the game.', keyboard: true },
     { name: 'pick', zh: '选字', title: 'Pick the word', about: 'All have the same pinyin letters. Pick the one that fits.', keyboard: false }
   ];
   const LIVES = 3, GOAL = 30, ROUND = 20, SECONDS = 60;
@@ -16,6 +18,7 @@ window.Games = (() => {
     { id: 'lantern', zh: '灯', name: 'Lantern', does: 'Pinyin from the start' },
     { id: 'heart', zh: '心', name: 'Heart', does: 'One life back' }
   ];
+  const LAYERS = 4, PART = 22;           // Sentence stack: layers of stone that end it, characters in one line of play
   const lifes = n => n + (n == 1 ? ' life left' : ' lives left');
 
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
@@ -74,10 +77,11 @@ window.Games = (() => {
       for (const j of jobs.filter(j => j.at <= s.clock)) { jobs.splice(jobs.indexOf(j), 1); j.fn(); if (off.signal.aborted) return; }
       if (!s.over) tick();
     }
-    function note(w, ok) {
-      s[ok ? 'right' : 'wrong']++;
+    // words: more than one when they were typed as one piece
+    function note(w, ok, words = [w]) {
+      if (ok) s.right += words.length; else s.wrong++;
       s.row = ok ? s.row + 1 : 0; s.run = Math.max(s.run, s.row);
-      seen.set(w.z, { z: w.z, p: w.p, ok: ok && seen.get(w.z)?.ok !== false });
+      for (const x of words) seen.set(x.z, { z: x.z, p: x.p, ok: ok && seen.get(x.z)?.ok !== false });
       sound(ok ? 'right' : 'wrong', ok ? s.row - 1 : 0);       // each word in a row sounds higher
     }
     function stop() { if (off.signal.aborted) return; s.over = true; off.abort(); clearInterval(timer); jobs.length = 0; box.remove(); }
@@ -137,23 +141,126 @@ window.Games = (() => {
   const begins = (a, b) => ways(a).some(x => ways(b).some(y => x.startsWith(y) || y.startsWith(x)));
   const LINE = 20;                         // the letters under a word, in pixels
 
+  // How far something has fallen, 0 to 1. The browser moves it from where it is to the ground, without any script work in between. ms 0: it stands still.
+  const at = (g, d) => d.ms ? Math.min(1, d.from + (g.now() - d.since) / d.ms) : d.from;
+  function glide(g, d, spot, calm, ms) {
+    const bar = a => `scaleX(${1 - a})`, e = calm ? d.bar : d.node, way = calm ? bar : spot, old = d.run;
+    d.from = at(g, d); d.since = g.now(); d.ms = ms;
+    d.node.style.transform = spot(d.from); e.style.transform = way(d.from);
+    d.run = ms ? e.animate({ transform: [way(d.from), way(1)] }, { duration: Math.max(1, (1 - d.from) * ms), fill: 'forwards' }) : null;
+    if (old) old.cancel();
+  }
+
+  // ---------- typing what falls, for Word rain and Sentence stack: the field, the tip, the yellow marker
+  // drops(): what falls now, each with w (the word), typed (the line under it) and help. clear(d): it was typed.
+  // halt(ms): all stands still for so long, 0: goes on. other(): the field is used for something else now. inside: a part that may take the focus.
+  function desk(g, opt, { drops, clear, halt, other, inside, label }) {
+    const { s, on, later } = g, t = { letters: !!opt.letters, typing: '', composing: false, waiting: false, mark, put, read, ready, hint };
+    const field = t.field = el('input', 'g-field'), swap = el('button', '', 'type pinyin letters'), tip = t.tip = el('p', 'g-tip', 'These are letters, not characters. Turn on your Chinese keyboard, or ', swap);
+    let raw = '', kept = '', asked = false, told = false, turn = 0;
+    tip.hidden = true; swap.type = 'button';
+    Object.assign(field, { type: 'text', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go' });
+    for (const [k, v] of [['autocorrect', 'off'], ['autocapitalize', 'off'], ['aria-label', label]]) field.setAttribute(k, v);
+    g.mid.after(el('div', 'g-type', tip, field));
+    function hint() { field.placeholder = t.letters ? 'Pinyin, like nihao' : 'Type the words here'; }
+
+    // The yellow marker: the word being typed, else the lowest one. Under a word: the letters that match so far.
+    function mark() {
+      const way = d => t.letters && t.typing && ways(d.w).find(w => w.startsWith(t.typing)), all = drops(), begun = all.filter(d => d.got).sort((a, b) => b.last - a.last)[0], now = all.find(way) || begun || all.find(d => !d.gold) || all[0];
+      for (const d of all) {
+        const w = way(d);
+        d.node.classList.toggle('g-now', d == now);
+        [...d.node.firstChild.children].forEach((e, i) => e.classList.toggle('g-got', i < (d.got || 0)));
+        d.typed.textContent = d.help ? d.w.p.join('') : w ? t.typing : ''; d.typed.style.setProperty('--p', w ? t.typing.length / w.length : 0);
+      }
+      return now;
+    }
+
+    // ----- typing
+    function put(v, old = field.value) { if (field.value != v) { raw = old; kept = v; field.value = v; } }
+    const shake = () => move(field, ['none', 'translateX(-5px)', 'translateX(5px)', 'translateX(-3px)', 'none'], 280);
+    function read(quiet) {
+      if (s.over) return;
+      if (other && other()) return;
+      if (t.letters) readLetters(quiet); else readHan(quiet);
+      if (!s.over) mark();
+    }
+
+    function readHan(quiet) {
+      const v = field.value.replace(/[^\p{L}\p{N}]/gu, '').toUpperCase();
+      const bare = /^[A-Z]{2,}$/.test(v);
+      if (bare && !told) { told = true; halt(8000); }                // the words wait while the student reads the tip
+      else if (!bare && !tip.hidden) halt(0);
+      tip.hidden = !bare;
+      if (!v || /^[A-Z]+$/.test(v) && !drops().some(d => d.w.z.toUpperCase().startsWith(v))) return;
+      let hit = false;
+      for (let i = 0; i < v.length;) { const n = step(v.slice(i)); if (s.over) return put(''); if (n) hit = true; i += n || 1; }
+      if (!hit && !quiet) shake();
+      put('');
+    }
+    // One step through the typed text: a whole word, the rest of a begun one, or only its next characters. Those stay lit on the word while it falls,
+    // so that a word can be typed one character at a time, with others in between. Returns how many characters were used.
+    function step(v) {
+      const z = d => d.w.z.toUpperCase(), rest = d => z(d).slice(d.got || 0), all = drops(), long = (list, f) => list.sort((a, b) => f(b).length - f(a).length || (b.last || 0) - (a.last || 0))[0];
+      // A character that began two words was for the one that goes on: the other gives it back
+      const settle = d => { for (const o of all) if (o != d && o.got && o.last == d.last) { o.got = o.had; o.last = 0; } };
+      const whole = long(all.filter(d => v.startsWith(z(d))), z), end = whole || long(all.filter(d => d.got && v.startsWith(rest(d))), rest);
+      if (end) { const n = whole ? z(end).length : rest(end).length; if (end.got) settle(end); clear(end); return n; }
+      const same = d => { const r = rest(d); let n = 0; while (n < r.length && r[n] == v[n]) n++; return n; }, most = Math.max(0, ...all.map(same)); if (!most) return 0;
+      const on = all.filter(d => same(d) == most), begun = on.filter(d => d.got).sort((a, b) => b.last - a.last)[0]; turn++;
+      if (begun) settle(begun);
+      for (const d of begun ? [begun] : on) { d.had = d.got || 0; d.got = d.had + most; d.last = turn; }
+      return most;
+    }
+    // Letters are read at once, also while the keyboard still composes them (Android). A wrong letter is dropped.
+    function readLetters(quiet) {
+      let v = field.value;
+      // Some keyboards bring the old letters back, alone or behind the ones we kept
+      let old = v;
+      const at = raw && [kept + raw, raw].find(o => v.length > o.length && v.startsWith(o));
+      if (at) { if (at != raw) old = v.slice(kept.length); v = kept + v.slice(at.length); }
+      else if (v != kept) raw = '';      // the same as we left it: nothing typed yet, so the old letters may still come back
+      const typed = plain(v.toLowerCase().replace(/u:/g, 'ü')).replace(/[^a-z]/g, '');
+      let bad = false; t.typing = '';
+      for (const c of typed) {
+        const v = t.typing + c, d = drops().find(d => ways(d.w).includes(v));
+        if (d) { t.typing = ''; clear(d); if (s.over) break; }
+        else if (drops().some(d => ways(d.w).some(w => w.startsWith(v)))) t.typing = v; else bad = true;
+      }
+      if (bad && !quiet) shake();
+      if (t.typing != field.value.toLowerCase()) put(t.typing, old);
+    }
+    // A phone opens its keyboard only from a tap. No keyboard after a moment: ask for a tap, once. Then it has real keys.
+    function ready() {
+      g.go(); field.focus({ preventScroll: true });
+      t.waiting = false; if (!s.plug) later(900, check);
+    }
+    function check() { if (s.over || s.plug || s.keys) return; if (asked) { s.plug = true; g.fit(); } else { asked = t.waiting = true; g.pause(); } }
+    const back = () => { if (s.paused) g.go(); };
+    on(field, 'compositionstart', () => { t.composing = true; back(); });
+    on(field, 'compositionend', () => { t.composing = false; setTimeout(() => { if (!t.composing) read(); }, 0); });     // Safari is not finished with the field yet
+    on(field, 'input', e => { back(); if (t.letters || !t.composing && !e.isComposing) read(); });
+    on(field, 'click', back); on(field, 'blur', e => { if (!inside || !inside.contains(e.relatedTarget)) g.pause(); }); on(g.cover, 'click', ready);
+    on(swap, 'click', () => { t.letters = true; opt.onLetters && opt.onLetters(); halt(0); tip.hidden = true; hint(); field.focus({ preventScroll: true }); read(); });
+    return t;
+  }
+
   function rain(opt) {
     const all = usable(opt.words), calm = still();
-    let letters = !!opt.letters, queue = shuffle(all), drops = [], gone = [], step = 0, due = 300, hold = 0, pace = 4000, since = 0, W = 0, H = 0, big = 1;
-    let composing = false, typing = '', raw = '', kept = '', asked = false, waiting = false, told = false;
+    let queue = shuffle(all), drops = [], gone = [], step = 0, due = 300, hold = 0, pace = 4000, since = 0, W = 0, H = 0, big = 1;
     let away = 0, wave = 1, spared = 0, sun = 0, sunny = -1, resting = 0, rescued = false, goldAt = 4 + Math.floor(Math.random() * 4);
     const has = new Set(), left = () => LIVES - s.wrong + spared;
     const g = stage('rain', opt, { tick, layout, flow, typing: true }), { s, mid, on, later } = g;
     const lives = el('span', 'g-lives', ...[...Array(LIVES)].map(() => el('i'))), count = el('span', 'g-count'), row = el('span', 'g-row'), last = el('span', 'g-last');
     lives.setAttribute('role', 'img'); g.top.append(lives, count, row, last); last.lang = 'zh-Hans';
-    const rest = el('div', 'g-rest'), kit = el('p', 'g-kit'), sky = el('div', 'g-sky'), fell = el('p', 'g-fell'), field = el('input', 'g-field'), swap = el('button', '', 'type pinyin letters');
-    const tip = el('p', 'g-tip', 'These are letters, not characters. Turn on your Chinese keyboard, or ', swap);
-    fell.hidden = tip.hidden = rest.hidden = true; s.goal = GOAL; swap.type = 'button'; sky.lang = 'zh-Hans';
-    Object.assign(field, { type: 'text', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go' });
-    for (const [k, v] of [['autocorrect', 'off'], ['autocapitalize', 'off'], ['aria-label', 'Type the falling words']]) field.setAttribute(k, v);
-    sky.append(kit); mid.prepend(sky, fell, rest); mid.after(el('div', 'g-type', tip, field));
+    const rest = el('div', 'g-rest'), kit = el('p', 'g-kit'), sky = el('div', 'g-sky'), fell = el('p', 'g-fell');
+    fell.hidden = rest.hidden = true; s.goal = GOAL; sky.lang = 'zh-Hans';
+    sky.append(kit); mid.prepend(sky, fell, rest);
+    const t = desk(g, opt, { drops: () => drops, clear, inside: rest, label: 'Type the falling words',
+      halt(ms) { if (ms) { hold = s.clock + ms; flow(false); } else if (hold) { hold = 0; flow(true); } },
+      other() { if (!resting) return false; const n = /[1-3]/.exec(field.value.normalize('NFKC')); put(''); if (n && rest.pick[n[0] - 1]) choose(rest.pick[n[0] - 1]); return true; } });
+    const { field, tip, mark, put } = t;
     // kit lies in the sky, before the words: they fall in front of it
-    const hint = () => { field.placeholder = letters ? 'Pinyin, like nihao' : 'Type the words here'; };
 
     // The pace follows the student: more and faster while words are cleared, slower after a miss
     // Each wave falls 6 % faster: that pays for the helpers. Tried with made-up students, 18 rounds each, without and with waves and helpers:
@@ -161,7 +268,7 @@ window.Games = (() => {
     const fall = () => Math.max(6.5, 14 - step * .28) * (sun ? 1500 : 1000) * (1 - .06 * (wave - 1));
     const many = () => Math.min(H < 170 ? 3 : 4, 1 + Math.floor(step / 5));
     const gap = () => Math.min(fall() / many(), pace < 2500 ? pace : 1e9);         // for quick students the words come as fast as they type
-    const clash = (a, b) => letters ? begins(a, b) : a.z == b.z;
+    const clash = (a, b) => t.letters ? begins(a, b) : a.z == b.z;
 
     // Sizes are worked out here and when a word is added, never while the words move
     function shape(d) {
@@ -170,25 +277,17 @@ window.Games = (() => {
     }
     function layout() {
       W = mid.clientWidth; H = mid.clientHeight; big = +getComputedStyle(g.box).getPropertyValue('--k') || 1;
-      for (const d of drops) { const a = at(d); shape(d); d.from = a; d.since = g.now(); }
+      for (const d of drops) { const a = at(g, d); shape(d); d.from = a; d.since = g.now(); }
       flow(true);
-      if (waiting && s.keys) { waiting = false; if (document.activeElement == field) g.go(); }       // the keyboard was only slow
+      if (t.waiting && s.keys) { t.waiting = false; if (document.activeElement == field) g.go(); }       // the keyboard was only slow
     }
-    // How far a word has fallen, 0 to 1
-    const at = d => d.ms ? Math.min(1, d.from + (g.now() - d.since) / d.ms) : d.from;
-    // The browser moves a word from where it is to the ground, without any script work in between. go false: it stands still.
     function place(d, go) {
-      const spot = a => `translate3d(${d.left * (W - d.wide)}px,${calm ? d.slot * d.high : a * (H - d.high)}px,0)`, bar = a => `scaleX(${1 - a})`;
-      const e = calm ? d.bar : d.node, way = calm ? bar : spot, old = d.run;
-      d.from = at(d); d.since = g.now(); d.ms = go ? fall() * (d.gold ? .6 : 1) : 0;
-      d.node.style.transform = spot(d.from); e.style.transform = way(d.from);
-      d.run = go ? e.animate({ transform: [way(d.from), way(1)] }, { duration: Math.max(1, (1 - d.from) * d.ms), fill: 'forwards' }) : null;
-      if (old) old.cancel();
+      glide(g, d, a => `translate3d(${d.left * (W - d.wide)}px,${calm ? d.slot * d.high : a * (H - d.high)}px,0)`, calm, go ? fall() * (d.gold ? .6 : 1) : 0);
     }
     function flow(go) { for (const d of drops) place(d, go && !s.paused && !s.over && !hold); }
     function add(gold = '') {
       if (!queue.length) queue = shuffle(all);
-      const i = queue.findIndex(w => (!letters || ways(w).length) && drops.every(d => !clash(w, d.w)));
+      const i = queue.findIndex(w => (!t.letters || ways(w).length) && drops.every(d => !clash(w, d.w)));
       if (i < 0) return false;
       const w = queue[i], face = el('span', 'g-face', ...[...w.z].map(c => el('b', '', c))), typed = el('i'), bar = el('u'), node = el('div', 'g-word', face, typed);
       const d = { w, node, typed, bar, n: [...w.z].length, from: 0, since: 0, ms: 0, left: 0, slot: 0, run: null };
@@ -201,7 +300,7 @@ window.Games = (() => {
         const free = [...Array(Math.max(1, Math.floor(H / d.high))).keys()].filter(r => !drops.some(o => o.slot == r));
         if (!free.length) return false;
         d.slot = any(free); near = [];
-      } else near = [...drops, ...gone].filter(o => gold || at(o) * (H - o.high) < d.high + 6);
+      } else near = [...drops, ...gone].filter(o => gold || at(g, o) * (H - o.high) < d.high + 6);
       const room = Math.max(1, W - d.wide), spot = [...Array(30)].map(() => Math.random() * room)
         .find(x => near.every(o => { const l = o.left * (W - o.wide); return x > l + o.wide + 6 || x + d.wide < l - 6; }));
       if (spot == null) { queue.push(...queue.splice(i, 1)); return false; }
@@ -215,9 +314,9 @@ window.Games = (() => {
       if (s.right >= wave * WAVE && s.right < GOAL) return breathe();
       if (sun) { const n = Math.ceil((sun - s.clock) / 1000); if (n < 1) { sun = 0; flow(true); mark(); } if (n != sunny) { sunny = n; tools(); } }
       if (hold) { if (s.clock < hold) return; hold = 0; flow(true); }
-      for (const d of drops) if (!d.help && at(d) > (sun || has.has('lantern') ? -1 : d.w.level == 1 ? .4 : d.w.level ? .6 : 1)) { d.help = true; mark(); }       // the pinyin comes to help on the way down, for beginners sooner
-      for (const d of drops) if (!d.gold) d.node.classList.toggle('g-low', d.ms > 0 && (1 - at(d)) * d.ms < WARN);
-      const down = drops.find(d => at(d) >= 1);
+      for (const d of drops) if (!d.help && at(g, d) > (sun || has.has('lantern') ? -1 : d.w.level == 1 ? .4 : d.w.level ? .6 : 1)) { d.help = true; mark(); }       // the pinyin comes to help on the way down, for beginners sooner
+      for (const d of drops) if (!d.gold) d.node.classList.toggle('g-low', d.ms > 0 && (1 - at(g, d)) * d.ms < WARN);
+      const down = drops.find(d => at(g, d) >= 1);
       if (down) return land(down);
       if (drops.some(d => Math.abs((d.run?.currentTime || 0) - (s.clock - d.since)) > 150)) flow(true);        // the browser was held up
       if (s.clock >= due && drops.length < many()) { const gold = !rescued && left() == 1 ? 'life' : wave < 3 && s.right >= goldAt ? 'sun' : ''; if (gold && add(gold)) { if (gold == 'life') rescued = true; else goldAt += WAVE; due = s.clock + gap(); } else due = s.clock + (add() ? gap() : 250); }
@@ -229,7 +328,7 @@ window.Games = (() => {
       if (d.from < .8) step++;
       if (d.gold == 'sun') { sun = s.clock + SUN; g.sound('sun'); } else if (d.gold == 'life') { spared++; g.sound('sun'); }
       // The wind lifts all by the same amount, so that they still do not touch
-      if (has.has('wind') && drops.length) { const up = Math.min(.15, Math.max(0, Math.min(...drops.map(at)))); for (const o of drops) { o.from = at(o) - up; o.since = g.now(); } }
+      if (has.has('wind') && drops.length) { const up = Math.min(.15, Math.max(0, Math.min(...drops.map(d => at(g, d))))); for (const o of drops) { o.from = at(g, o) - up; o.since = g.now(); } }
       flow(true);
       pace += (Math.min(8000, s.clock - since) - pace) * .3; since = s.clock;
       g.note(d.w, true);
@@ -246,7 +345,7 @@ window.Games = (() => {
       else if (!drops.length) due = Math.min(due, s.clock + 250);
     }
     // Words go back up into the clouds. They count neither as right nor as missed, and come again later.
-    function clouds() { for (const d of [...drops]) { leave(d, 'g-lost g-away', 350); queue.push(d.w); } typing = ''; }
+    function clouds() { for (const d of [...drops]) { leave(d, 'g-lost g-away', 350); queue.push(d.w); } t.typing = ''; }
     // After each wave: no words, no clock, and one of three helpers to pick
     function breathe() {
       wave++; clouds(); fell.hidden = tip.hidden = true; resting = s.clock; hold = Infinity;
@@ -255,7 +354,7 @@ window.Games = (() => {
         const b = el('button', '', el('b', '', h.zh), el('span', '', el('strong', '', `${i + 1} ${h.name}`), el('span', '', h.does))); b.type = 'button'; b.firstChild.lang = sky.lang;
         b.onclick = () => choose(h); return b;
       }));
-      rest.pick = three; rest.hidden = false; field.placeholder = 'Tap one, or type 1, 2 or 3'; if (!composing) put('');       // a word still open in the keyboard is left alone: changing it now would confuse the keyboard
+      rest.pick = three; rest.hidden = false; field.placeholder = 'Tap one, or type 1, 2 or 3'; if (!t.composing) put('');       // a word still open in the keyboard is left alone: changing it now would confuse the keyboard
       g.sound('row');
       g.say.textContent = `Wave ${wave - 1} done. Type 1, 2 or 3. ` + three.map((h, i) => `${i + 1}: ${h.name}. ${h.does}.`).join(' ');
     }
@@ -264,7 +363,7 @@ window.Games = (() => {
       if (h.id == 'heart') spared++; else has.add(h.id);
       const gap = s.clock - resting; away += gap; if (sun) sun += gap;
       resting = 0; rest.hidden = true; hold = 0; since = s.clock; due = s.clock + 600; step += 2;       // each wave is harder than the last
-      hint(); paint(); tools(); if (!composing) put(''); g.sound('right'); field.focus({ preventScroll: true });
+      t.hint(); paint(); tools(); if (!t.composing) put(''); g.sound('right'); field.focus({ preventScroll: true });
     }
     function tools() {
       kit.replaceChildren(...(sun ? [el('span', sun - s.clock <= 3000 ? 'g-sun g-soon' : 'g-sun', `Sun ${Math.max(1, Math.ceil((sun - s.clock) / 1000))}`)] : []), ...HELPERS.filter(h => has.has(h.id)).map(h => { const e = el('span', '', h.zh); e.title = h.name; e.lang = sky.lang; return e; }));
@@ -284,80 +383,193 @@ window.Games = (() => {
       const mine = fell.mine = {}; later(3000, () => { if (fell.mine == mine) fell.hidden = true; });
       g.say.textContent = `${d.w.z} ${d.w.p.join('')} ${meaning(d.w)}. ${lifes(left())}`;
       if (left() < 1) return g.end(2000);
-      if (letters || !composing) read(true); else mark();
+      if (t.letters || !t.composing) t.read(true); else mark();
     }
     function paint() {
       [...lives.children].forEach((e, i) => { e.className = i < left() ? '' : 'g-gone'; });
       lives.setAttribute('aria-label', lifes(left()));
       count.replaceChildren(el('b', '', s.right), '/' + GOAL); row.replaceChildren(el('b', '', s.row), ' in a row');
     }
-    // The yellow marker: the word being typed, else the lowest one. Under a word: the letters that match so far.
-    function mark() {
-      const way = d => letters && typing && ways(d.w).find(w => w.startsWith(typing)), now = drops.find(way) || drops.find(d => !d.gold) || drops[0];
-      for (const d of drops) {
-        const w = way(d);
-        d.node.classList.toggle('g-now', d == now);
-        d.typed.textContent = d.help ? d.w.p.join('') : w ? typing : ''; d.typed.style.setProperty('--p', w ? typing.length / w.length : 0);
-      }
-    }
-
-    // ----- typing
-    function put(v, old = field.value) { if (field.value != v) { raw = old; kept = v; field.value = v; } }
-    const shake = () => move(field, ['none', 'translateX(-5px)', 'translateX(5px)', 'translateX(-3px)', 'none'], 280);
-    function read(quiet) {
-      if (s.over) return;
-      if (resting) { const n = /[1-3]/.exec(field.value.normalize('NFKC')); put(''); if (n && rest.pick[n[0] - 1]) choose(rest.pick[n[0] - 1]); return; }
-      if (letters) readLetters(quiet); else readHan(quiet); if (!s.over) mark(); }
-
-    function readHan(quiet) {
-      const v = field.value.replace(/[^\p{L}\p{N}]/gu, '').toUpperCase();
-      const bare = /^[A-Z]{2,}$/.test(v);
-      if (bare && !told) { told = true; hold = s.clock + 8000; flow(false); }                // the words wait while the student reads the tip
-      else if (!bare && !tip.hidden && hold) { hold = 0; flow(true); }
-      tip.hidden = !bare;
-      if (!v || /^[A-Z]+$/.test(v) && !drops.some(d => d.w.z.toUpperCase().startsWith(v))) return;
-      let rest = v, hit = false;
-      for (const d of [...drops]) if (drops.includes(d) && v.includes(d.w.z.toUpperCase())) { rest = rest.split(d.w.z.toUpperCase()).pop(); hit = true; clear(d); if (s.over) return put(''); }
-      // Typed one character at a time: the beginning of a longer word stays
-      let keep = '';
-      for (let i = 0; i < rest.length && !keep; i++) if (drops.some(d => d.w.z.toUpperCase().startsWith(rest.slice(i)))) keep = rest.slice(i);
-      if (!hit && !keep && !quiet) shake();
-      if (keep != v) put(keep);
-    }
-    // Letters are read at once, also while the keyboard still composes them (Android). A wrong letter is dropped.
-    function readLetters(quiet) {
-      let v = field.value;
-      // Some keyboards bring the old letters back, alone or behind the ones we kept
-      let old = v;
-      const at = raw && [kept + raw, raw].find(o => v.length > o.length && v.startsWith(o));
-      if (at) { if (at != raw) old = v.slice(kept.length); v = kept + v.slice(at.length); }
-      else if (v != kept) raw = '';      // the same as we left it: nothing typed yet, so the old letters may still come back
-      const typed = plain(v.toLowerCase().replace(/u:/g, 'ü')).replace(/[^a-z]/g, '');
-      let bad = false; typing = '';
-      for (const c of typed) {
-        const t = typing + c, d = drops.find(d => ways(d.w).includes(t));
-        if (d) { typing = ''; clear(d); if (s.over) break; }
-        else if (drops.some(d => ways(d.w).some(w => w.startsWith(t)))) typing = t; else bad = true;
-      }
-      if (bad && !quiet) shake();
-      if (typing != field.value.toLowerCase()) put(typing, old);
-    }
-    // A phone opens its keyboard only from a tap. No keyboard after a moment: ask for a tap, once. Then it has real keys.
-    function ready() {
-      g.go(); field.focus({ preventScroll: true });
-      waiting = false; if (!s.plug) later(900, check);
-    }
-    function check() { if (s.over || s.plug || s.keys) return; if (asked) { s.plug = true; g.fit(); } else { asked = waiting = true; g.pause(); } }
-    const back = () => { if (s.paused) g.go(); };
-    on(field, 'compositionstart', () => { composing = true; back(); });
-    on(field, 'compositionend', () => { composing = false; setTimeout(() => { if (!composing) read(); }, 0); });     // Safari is not finished with the field yet
-    on(field, 'input', e => { back(); if (letters || !composing && !e.isComposing) read(); });
-    on(field, 'click', back); on(field, 'blur', e => { if (!rest.contains(e.relatedTarget)) g.pause(); }); on(g.cover, 'click', ready);
-    on(swap, 'click', () => { letters = true; opt.onLetters && opt.onLetters(); if (hold) { hold = 0; flow(true); } tip.hidden = true; hint(); field.focus({ preventScroll: true }); read(); });
-
-    hint(); paint(); g.start(); ready();
+    t.hint(); paint(); g.start(); t.ready();
     if (document.activeElement != field) g.pause();
     if (!all.length) g.end(0);
+    return { stop: g.stop, quit: g.quit };
+  }
+
+  // ---------- Sentence stack
+  // A text as lines of play. A line: blocks in reading order, { piece, pre, post }. A piece: one or two words that are typed together.
+  // pre and post are the punctuation beside it. It is there from the start: nobody has to type it.
+  function lines(P) {
+    const s = [...P.s], k = [...(P.k || P.s)], atoms = [], out = [], size = l => l.reduce((n, a) => n + a.n, 0);
+    const words = new Map(tokens(P).map(w => [w.at, { z: w.k, k: k.slice(w.at, w.end).join(''), p: w.p, n: w.end - w.at }]));
+    for (let i = 0; i < s.length;) { const w = words.get(i); if (w && ways(w).length) { atoms.push({ w, n: w.n }); i += w.n; } else { if (s[i].trim() || s[i] == '\n') atoms.push({ c: s[i], n: 1 }); i++; } }
+    // Sentences; a very short one goes with the next. Then a long one is cut, at a comma where there is one.
+    const whole = []; let now = [];
+    atoms.forEach((a, i) => {
+      now.push(a);
+      if (/[。！？!?…\n]/.test(a.c || '') && !/[”’」』。！？!?…]/.test(atoms[i + 1]?.c || '') || /[”’」』]/.test(a.c || '') && /[。！？!?…]/.test(atoms[i - 1]?.c || '')) if (size(now) >= 8) { whole.push(now); now = []; }
+    });
+    if (now.length) { if (size(now) < 8 && whole.length) whole.at(-1).push(...now); else whole.push(now); }
+    for (const l of whole) {
+      const part = size(l) / Math.ceil(size(l) / PART); let n = [];
+      l.forEach((a, i) => {
+        if (a.w && size(n) + a.n > PART + 4) { out.push(n); n = []; }
+        n.push(a);
+        if (/[，；：、,;:]/.test(a.c || '') && !/[“‘「『]/.test(l[i + 1]?.c || '') && size(n) >= part * .7 && size(l.slice(i + 1)) >= 5) { out.push(n); n = []; }
+      });
+      if (n.length) out.push(n);
+    }
+    return out.map(l => {
+      const blocks = []; let pre = '', open = false;
+      for (const a of l) {
+        const b = blocks.at(-1);
+        if (a.c) { if (a.c == '\n') continue; if (/[“‘「『（(《]/.test(a.c) || !b) pre += a.c; else b.post += a.c; open = false; continue; }
+        if (open && b.piece.words.length < 2 && b.piece.n + a.n < 6) { b.piece.words.push(a.w); b.piece.n += a.n; open = false; }
+        else { blocks.push({ pre, post: '', piece: { words: [a.w], n: a.n } }); pre = ''; open = true; }
+      }
+      for (const { piece: p } of blocks) Object.assign(p, { z: p.words.map(w => w.z).join(''), k: p.words.map(w => w.k).join(''), p: p.words.flatMap(w => w.p) });
+      return blocks;
+    }).filter(l => l.length);
+  }
+  // The order in which the pieces of a line fall: the first one first, then never the next in the line when there is another.
+  // Pieces fall in front of the lines above their place. That looks odd over words that are there already, so it is avoided where it can be.
+  function order(blocks) {
+    const left = blocks.slice(1), out = blocks.slice(0, 1);
+    while (left.length) {
+      const last = blocks.indexOf(out.at(-1)), over = b => out.filter(o => o.row < b.row && o.x < b.x + b.wide && b.x < o.x + o.wide).length;
+      const cost = b => (blocks.indexOf(b) == last + 1 ? 10 : 0) + over(b), least = Math.min(...left.map(cost));
+      out.push(...left.splice(left.indexOf(any(left.filter(b => cost(b) == least))), 1));
+    }
+    return out;
+  }
+  let played = null;                       // the last text, so that the next round has another one
+
+  function stack(opt) {
+    const texts = opt.texts || [], P = any(texts.filter(P => texts.length < 2 || P.s != played)), calm = still();
+    const text = P ? lines(P) : []; played = P && P.s;
+    let n = -1, line = [], queue = [], drops = [], stone = 0, missed = 0, clean = 0, step = 0, due = 400, hold = 0, pace = 4000, since = 0, moving = false, W = 0, H = 0, big = 1, c = 40, low = 10, floor = 0;
+    const g = stage('stack', opt, { tick, layout, flow, typing: true }), { s, mid, later } = g;
+    const lives = el('span', 'g-lives', ...[...Array(LAYERS)].map(() => el('i'))), count = el('span', 'g-count'), row = el('span', 'g-row'), last = el('span', 'g-last');
+    lives.setAttribute('role', 'img'); g.top.append(lives, count, row, last); last.lang = 'zh-Hans';
+    const sky = el('div', 'g-sky'), kit = el('p', 'g-kit g-next'), base = el('div', 'g-base'), fell = el('p', 'g-fell');
+    fell.hidden = true; sky.lang = 'zh-Hans'; sky.append(kit, base); mid.prepend(sky, fell);
+    s.goal = text.flat().reduce((n, b) => n + b.piece.words.length, 0);
+    const t = desk(g, opt, { drops: () => drops, clear, label: 'Type the falling pieces', halt(ms) { if (ms) { hold = s.clock + ms; flow(false); } else if (hold) { hold = 0; flow(true); } } });
+
+    const fall = () => Math.max(8, 16 - step * .25) * 1000, many = () => Math.min(H < 170 ? 2 : 3, 1 + Math.floor(step / 4));
+    const gap = () => Math.min(fall() / many(), pace < 2500 ? pace : 1e9);
+    const top = b => floor - (line.rows - b.row) * (c + 6);
+
+    // Where each block of the line stands. The squares get smaller until the line, the stone and a falling piece have room.
+    function layout() {
+      W = mid.clientWidth; H = mid.clientHeight; big = +getComputedStyle(g.box).getPropertyValue('--k') || 1;
+      low = Math.max(8, Math.min(26, H * .045));
+      const side = parseFloat(getComputedStyle(kit).right) || 8;             // a phone's camera may cover the edge
+      for (c = Math.round((W > 700 ? Math.max(46, Math.min(72, H / 8)) : 44) * big); ; c -= 2) {
+        const cols = (W - 2 * side) / c; let x = 0, r = 0;
+        for (const b of line) {
+          b.wide = b.piece.n + (b.pre.length + b.post.length) * .5;
+          if (x && x + b.wide > cols) { x = 0; r++; }
+          b.x = x; b.row = r; x += b.wide;
+        }
+        line.rows = r + 1;
+        if (c <= 24 || line.rows * (c + 6) + c + LINE + 3 * low <= H && line.every(b => b.wide <= cols)) break;
+      }
+      const wide = Math.max(0, ...line.map(b => b.x + b.wide)) * c;
+      line.left = (W - wide) / 2; floor = H - 3 - stone * low;
+      sky.style.setProperty('--g', c + 'px'); base.style.setProperty('--low', low + 'px'); base.classList.toggle('g-thin', low < 20);
+      for (const b of line) b.slot.style.transform = `translate(${line.left + b.x * c}px,${top(b)}px)`;
+      flow(true);
+      if (t.waiting && s.keys) { t.waiting = false; if (document.activeElement == t.field) g.go(); }
+    }
+    const spot = d => a => `translate3d(${line.left + (d.b.x + d.b.pre.length * .5) * c}px,${calm ? 0 : a * Math.max(0, top(d.b))}px,0)`;
+    function flow(go) { for (const d of drops) glide(g, d, spot(d), calm, go && !s.paused && !s.over && !hold ? fall() : 0); }
+
+    // The next line: empty squares, and its pieces in a mixed order
+    function next() {
+      for (const b of line) b.slot.remove();
+      line = text[++n]; missed = 0; moving = false;
+      for (const b of line) { b.cells = [...b.piece.z].map(() => el('b')); b.slot = el('div', 'g-slot', ...[...b.pre].map(x => el('s', '', x)), ...b.cells, ...[...b.post].map(x => el('s', '', x))); sky.insertBefore(b.slot, base); }
+      layout(); queue = order(line); since = s.clock; due = s.clock + 300; tools();
+    }
+    function add() {
+      const clash = (a, b) => t.letters ? begins(a, b) : a.z.startsWith(b.z) || b.z.startsWith(a.z);
+      // Two in the air never share a column, so they cannot touch
+      const i = queue.findIndex(b => drops.every(d => !clash(b.piece, d.w) && (b.x + b.wide <= d.b.x || d.b.x + d.b.wide <= b.x)));
+      if (i < 0) return false;
+      const [b] = queue.splice(i, 1), typed = el('i'), bar = el('u'), node = el('div', 'g-word', el('span', 'g-face', ...[...b.piece.z].map(c => el('b', '', c))), typed);
+      if (calm) node.append(bar);
+      const d = { w: b.piece, b, node, typed, bar, from: 0, since: 0, ms: 0, run: null };
+      if (!drops.length) since = s.clock;
+      drops.push(d); sky.append(node); b.slot.classList.add('g-aim'); flow(true); mark(); tools(); g.say.textContent = b.piece.z;
+      return true;
+    }
+    function tick() {
+      s.ms = s.clock;
+      if (moving) return;
+      if (hold) { if (s.clock < hold) return; hold = 0; flow(true); }
+      for (const d of drops) {
+        if (!d.help && at(g, d) > (P.level == 1 ? .35 : .55)) { d.help = true; mark(); }
+        d.node.classList.toggle('g-low', d.ms > 0 && (1 - at(g, d)) * d.ms < WARN);
+      }
+      const down = drops.find(d => at(g, d) >= 1); if (down) return land(down);
+      if (drops.some(d => Math.abs((d.run?.currentTime || 0) - (s.clock - d.since)) > 150)) flow(true);
+      if (s.clock >= due && drops.length < many()) due = s.clock + (add() ? gap() : 250);
+    }
+    function mark() { const now = t.mark(); for (const d of drops) d.b.slot.classList.toggle('g-here', d == now); }
+    function off(d) { glide(g, d, spot(d), calm, 0); drops = drops.filter(o => o != d); d.b.slot.classList.remove('g-aim', 'g-here'); }
+
+    // Typed: it drops the rest of the way at once and stands in its place
+    function clear(d) {
+      const b = d.b; off(d); if (d.from < .8) step++;
+      const set = () => { d.node.remove(); [...b.piece.z].forEach((x, i) => { b.cells[i].textContent = x; }); b.slot.classList.add('g-set'); g.sound('thud'); };
+      if (calm) set(); else { d.node.className = 'g-word g-drop'; d.node.animate({ transform: [spot(d)(d.from), spot(d)(1)] }, { duration: 130, easing: 'cubic-bezier(.6,0,1,.6)', fill: 'forwards' }); later(120, set); }
+      pace += (Math.min(8000, s.clock - since) - pace) * .3; since = s.clock;
+      g.note(d.w, true, d.w.words);
+      last.replaceChildren(el('b', '', d.w.z), ` ${d.w.p.join('')} ${tell(d.w)}`);
+      paint(); bump(count); mark();
+      if (!drops.length && !queue.length) { moving = true; later(180, whole); }
+      else if (!drops.length) due = Math.min(due, s.clock + 200);
+    }
+    // A whole line. Without a miss it takes a layer of stone away, and so does any line when only one layer is left before the end.
+    function whole() {
+      const close = stone == LAYERS - 1; clean = missed ? 0 : clean + 1;
+      const off = stone && (close || !missed); if (off) { stone--; stones(); }
+      const e = el('em', 'g-shout' + (clean > 2 ? ' g-ten' : clean > 1 ? ' g-five' : ''), (close ? 'Saved! ' : '') + (clean > 1 ? `${clean} clean lines in a row` : clean ? 'Clean line' : 'Line done') + (off ? ', one layer gone' : ''));
+      for (const b of line) b.slot.classList.add('g-whole');
+      sky.append(e); later(1000, () => e.remove()); g.sound('row', Math.max(0, clean - 1)); g.say.textContent = e.textContent; paint();
+      if (n + 1 < text.length) return later(1000, next);
+      g.sound('sun'); later(900, () => { mid.append(told()); g.end(60000); });
+    }
+    // The whole text to read once more, with its meaning
+    function told() {
+      const e = el('div', 'g-tale', el('b', '', P.title || ''), el('p', '', text.flat().map(b => b.pre + b.piece.z + b.post).join('')), ...(P.en ? [el('p', 'g-en', P.en)] : []), el('small', '', 'Tap or press Enter to go on'));
+      e.firstChild.lang = e.children[1].lang = sky.lang; g.say.textContent = e.textContent; return e;
+    }
+    const tell = w => w.words.map(x => meaning(x).split(';')[0]).filter(x => x).join(' + ');
+    function land(d) {
+      stone++; missed++; off(d); d.node.className = 'g-word g-lost'; later(2000, () => d.node.remove());
+      step = Math.max(0, Math.floor(step / 2) - 1); hold = s.clock + 1500; due = Math.max(due, hold + 300);
+      queue.splice(Math.min(2, queue.length), 0, d.b);                                       // it comes back soon
+      let n = 0; g.note(d.w, false, d.w.words.filter(w => (n += [...w.z].length) > (d.got || 0) && meaning(w))); stones(d.w.z); d.node.style.transform = spot(d)(1); paint(); tools(); move(sky, ['none', 'translateY(5px)', 'translateY(-2px)', 'none'], 220);
+      fell.replaceChildren(el('b', '', d.w.z), ' ' + d.w.p.join('') + ' ', el('span', '', tell(d.w))); fell.firstChild.lang = sky.lang; fell.hidden = false;
+      fell.style.bottom = Math.min(H - fell.offsetHeight - 4, H - top(d.b) + 8) + 'px'; fell.style.left = Math.max(8, Math.min(W - fell.offsetWidth - 8, line.left + d.b.x * c)) + 'px';
+      const mine = fell.mine = {}; later(3000, () => { if (fell.mine == mine) fell.hidden = true; });
+      g.say.textContent = `${d.w.z} ${d.w.p.join('')} ${tell(d.w)}. ${room()}`;
+      if (stone >= LAYERS) return g.end(2000);
+      if (t.letters || !t.composing) t.read(true); else mark();
+    }
+    function stones(z) { if (z) base.prepend(el('div', '', z)); else base.firstChild?.remove(); sky.classList.add('g-shift'); layout(); later(300, () => sky.classList.remove('g-shift')); }
+    const room = () => `Room for ${LAYERS - stone} more ${LAYERS - stone == 1 ? 'layer' : 'layers'} of stone`;
+    function tools() { kit.replaceChildren(...(queue.length ? [el('small', '', 'Next'), ...queue.slice(0, 2).map(b => el('span', '', b.piece.z))] : [])); }
+    function paint() {
+      [...lives.children].forEach((e, i) => { e.className = i < LAYERS - stone ? '' : 'g-gone'; }); lives.setAttribute('aria-label', room());
+      count.replaceChildren(el('b', '', s.right), '/' + s.goal); row.replaceChildren(el('b', '', s.row), ' in a row');
+    }
+
+    t.hint(); paint(); g.start(); if (text.length) next(); t.ready();
+    if (document.activeElement != t.field) g.pause();
+    if (!text.length) g.end(0);
     return { stop: g.stop, quit: g.quit };
   }
 
@@ -484,5 +696,5 @@ window.Games = (() => {
     return { stop: g.stop, quit: g.quit };
   }
 
-  return { list, words, levelWords, goal: GOAL, questions, start: (name, opt) => (name == 'pick' ? pick : rain)(opt) };
+  return { list, lines, words, levelWords, goal: GOAL, questions, start: (name, opt) => ({ rain, stack, pick })[name](opt) };
 })();

@@ -286,7 +286,7 @@ async function rain(s) {
   await gameOver(s, 'rain', right, run, words);
 }
 async function sameSound(s) {
-  await s.open(); await openGame(s, 1); const { p, u, R } = s, words = new Map; let right = 0, row = 0, run = 0;
+  await s.open(); await openGame(s, 2); const { p, u, R } = s, words = new Map; let right = 0, row = 0, run = 0;
   const ask = () => p.evaluate(() => {
     const t = document.querySelector('.g-text'), out = !document.getElementById('gover').hidden || !t; if (out) return { out };
     const all = [...t.childNodes], gap = all.findIndex(e => e.classList?.contains('g-gap')), text = list => list.map(e => e.textContent).join('');

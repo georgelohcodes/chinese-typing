@@ -107,7 +107,8 @@ const SCREENS = {
   book: { seed: most, go: p => click(p, '[data-area=book]') },
   games: { seed: some, go: p => click(p, '[data-area=games]') },
   rain: { moves: true, seed: { ...some, letters: true }, go: async p => { await click(p, '[data-area=games]'); await p.evaluate(() => document.querySelectorAll('#glist button')[0].click()); await p.waitForTimeout(900); } },
-  same: { seed: { ...some, from: 6 }, go: async p => { await click(p, '[data-area=games]'); await p.evaluate(() => document.querySelectorAll('#glist button')[1].click()); } },
+  stack: { moves: true, seed: { ...some, from: 6 }, go: async p => { await click(p, '[data-area=games]'); await p.evaluate(() => document.querySelectorAll('#glist button')[1].click()); await p.waitForTimeout(900); } },
+  same: { seed: { ...some, from: 6 }, go: async p => { await click(p, '[data-area=games]'); await p.evaluate(() => document.querySelectorAll('#glist button')[2].click()); } },
   gameover: { seed: some, go: async p => { await click(p, '[data-area=games]'); await over(p); await p.evaluate(() => document.querySelectorAll('#glist button')[0].click()); await p.waitForSelector('#gover:not([hidden])'); } },
   me: { seed: some, go: p => click(p, '#status') },
   memost: { seed: most, pages: pages(3, LONG), go: p => click(p, '#status') }
@@ -324,7 +325,7 @@ async function pictures(name) {
     if (also('keyboard')) for (const i of [false, true]) for (const s of [{ id: '1-1' }, { id: '6-6', pinyin: true }, { id: '6-6', pinyin: true, size: 2 }]) jobs.push(['keyboard', () => keyboard(i, s)]);
     if (also('typing')) for (const s of [[320, 568, true], [360, 640, true], [390, 844, true], [390, 300, true], [844, 390, true], [768, 1024, true], [1280, 720, false], [1920, 1080, false]]) jobs.push(['typing', () => still(...s)]);
     if (also('scale')) for (const k of [1.25, 1.5, 2, 3]) for (const n of ['pinyin', 'me']) jobs.push([n, () => scale(n, k)]);
-    for (const n of ['pinyin', 'options', 'five', 'photo', 'games', 'rain', 'same', 'me']) if (NAMES.includes(n)) jobs.push([n, () => notch(n)]);
+    for (const n of ['pinyin', 'options', 'five', 'photo', 'games', 'rain', 'stack', 'same', 'me']) if (NAMES.includes(n)) jobs.push([n, () => notch(n)]);
   }
   const work = async () => { for (let j; j = jobs.shift();) try { await j[1](); } catch (e) { errors.push(j[0] + ': ' + e.message.split('\n').slice(0, 2).join(' ')); } };
   await Promise.all([...Array(5)].map(work));

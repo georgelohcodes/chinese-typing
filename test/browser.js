@@ -163,7 +163,7 @@ check('both games start, count and stop', {}, async ({ p, k }) => {
   const stopped = async () => { await p.click('#gquit'); await says(p, '#gright', /^[01]$/); await p.click('#gother'); await p.waitForSelector('#gmenu:not([hidden])'); await same(() => p.evaluate(() => document.getElementById('stage').childElementCount + document.body.className), '0'); };
   await p.click('[data-area=games]'); await p.locator('#glist button').nth(0).click();
   await k.half('zi'); await k.pick(await p.locator('.g-word:not(.g-hit) .g-face').first().textContent()); await says(p, '.g-count b', '1'); await stopped();
-  await p.locator('#glist button').nth(1).click(); await says(p, '.g-choice b', /./); await p.keyboard.press('1'); await p.waitForSelector('.g-choice.g-yes'); await stopped();
+  await p.locator('#glist button').nth(2).click(); await says(p, '.g-choice b', /./); await p.keyboard.press('1'); await p.waitForSelector('.g-choice.g-yes'); await stopped();
   await p.click('[data-area=learn]'); await k.type('wo', '我'); await is(p, { pos: 1, miss: 0 });
 }, ['app.js', "document.body.classList.remove('playing');", ''], ['games.js', 'g.note(d.w, true);', '']);
 

@@ -1,4 +1,4 @@
-// Plays both games in Chromium: phones with touch, a computer, a Chinese keyboard, letters, an iPhone's visible height.
+// Plays all three games in Chromium: phones with touch, a computer, a Chinese keyboard, letters, an iPhone's visible height.
 // Usage: node test/games.js [screenshot dir]. SITE=dir tests another copy of the site, ONLY=text runs some tests.
 const { chromium } = require('./nav'), eq = require('node:assert/strict'), path = require('path');
 const site = process.env.SITE || path.join(__dirname, '..'), shots = process.argv[2];
@@ -34,7 +34,7 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       }, [game, more]),
       wait: ms => real ? p.waitForTimeout(ms) : p.clock.runFor(ms),
       open: async () => { await h.wait(1000); if (await p.locator('.g-cover').isVisible()) await p.locator('.g-cover').tap(); await h.wait(50); },   // the tap that opens a phone's keyboard
-      falling: () => p.$$eval('.g-word:not(.g-hit):not(.g-lost)', e => e.map(x => [...x.querySelectorAll('.g-face b')].map(y => y.textContent).join(''))),
+      falling: () => p.$$eval('.g-word:not(.g-hit):not(.g-lost):not(.g-drop)', e => e.map(x => [...x.querySelectorAll('.g-face b')].map(y => y.textContent).join(''))),
       type: async text => { await cdp.send('Input.insertText', { text }); await h.wait(20); },
       compose: async (...steps) => { for (const t of steps) await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); },
       right: async () => +(await p.textContent('.g-count b')), box: () => p.inputValue('.g-field'), ended: () => p.evaluate(() => ended),
@@ -94,7 +94,7 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
   tests.push(
     ['one character at a time', PC, async (p, h) => {
       await h.start('rain', { words: THREE }); const [w] = await h.until(1);
-      await h.type(w[0]); eq.equal(await h.box(), w[0]); await h.type(w[1]); eq.equal(await h.right(), 1); eq.equal(await h.box(), '');
+      await h.type(w[0]); eq.equal(await h.box(), ''); eq.equal(await p.$eval('.g-got', e => e.textContent), w[0]); eq.equal(await h.right(), 0); await h.wait(1500); await h.type(w[1]); eq.equal(await h.right(), 1); eq.equal(await h.box(), '');
     }],
     ['letters: typed, a wrong letter is dropped, v and u for ü', PC, async (p, h) => {
       await h.start('rain', { letters: true, words: [W('女儿', 'nǚ ér'), W('绿', 'lǜ'), W('旅行', 'lǚ xíng')] });
@@ -300,8 +300,8 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
           window[clear] = id => { open.delete(set + id); c(id); };
         }
       });
-      for (const game of ['rain', 'pick']) {
-        await h.start(game); await h.wait(500); eq.ok(await count() > before); eq.ok(await p.evaluate(() => open.size) > 0);
+      for (const game of ['rain', 'pick', 'stack']) {
+        if (game == 'stack') await stackAt(p, h, 1); else await h.start(game); await h.wait(500); eq.ok(await count() > before); eq.ok(await p.evaluate(() => open.size) > 0);
         await p.evaluate(() => { g.stop(); g.stop(); });
         eq.equal(await count(), before, 'listeners'); eq.equal(await p.evaluate(() => open.size), 0, 'timers'); eq.equal(await p.evaluate(() => root.children.length), 0);
         await h.wait(70000); eq.equal(await h.ended(), null, 'no onEnd'); eq.equal(await p.evaluate(() => open.size), 0, 'timers later');
@@ -312,6 +312,81 @@ const plain = p => p.normalize('NFD').replace(/u([\u0300-\u036f]*)\u0308/g, 'v$1
       const at = () => p.$eval('.g-word', e => [e.getBoundingClientRect().top, e.querySelector('u').getBoundingClientRect().width]), a = await at();
       await h.wait(5000); const z = await at(); eq.equal(a[0], z[0]); eq.ok(z[1] < a[1] * .75); await h.snap('rain-calm');
     }]);
+  // ---------- Sentence stack
+  const stackAt = async (p, h, level, more = {}, i = 0) => p.evaluate(([level, more, i]) => { window.ended = null; window.sounds = []; window.P = more.text || PASSAGES.filter(x => x.level == level)[i]; window.g = Games.start('stack', { root, letters: false, play: n => sounds.push(n), onEnd: r => { window.ended = r; }, words: [], texts: [P], ...more }); }, [level, more, i]);
+  const tale = p => p.isVisible('.g-tale'), SLOTS = p => p.$$eval('.g-slot', e => e.map(x => [...x.querySelectorAll('b')].map(y => y.textContent || '_').join('')));
+  tests.push(
+    ['stack: every text is cut into lines that give the whole text back, pieces of at most two words', PC, async p => {
+      eq.deepEqual(await p.evaluate(() => {
+        const bad = [], han = s => s.replace(/\s/g, ''), own = Lesson.make('小明说：“你好！我叫小明。”她笑了……\n今天ABC很好，我们一起去看电影吧，然后去吃饭，再去买东西，最后回家睡觉，好吗？好。', 'x');
+        for (const P of [...PASSAGES, ...own]) {
+          const l = Games.lines(P), s = Array.isArray(P.s) ? P.s.join('') : P.s;
+          if (l.flat().map(b => b.pre + b.piece.z + b.post).join('') != han(s)) bad.push(P.id + ' changed: ' + l.flat().map(b => b.pre + b.piece.z + b.post).join(''));
+          for (const x of l) { const n = x.reduce((n, b) => n + b.piece.n + b.pre.length + b.post.length, 0); if (n > 30) bad.push(P.id + ' long ' + n); for (const b of x) if (b.piece.words.length > 2 || b.piece.p.length != [...b.piece.z].length || b.piece.n > 8) bad.push(P.id + ' ' + b.piece.z); }
+        }
+        return bad.slice(0, 10);
+      }), []);
+    }]);
+  for (const [size, opt, level] of [['390x760', PHONE, 1], ['320x568', SMALL, 7], ['1280x800', PC, 3]]) tests.push(['stack: a whole text, mixed order, ' + size, opt, async (p, h) => {
+    await stackAt(p, h, level); await h.open(); const seen = []; let mixed = false, shot = 0, lineNo = 0;
+    await p.evaluate(() => { window.bad = []; (function look() { const m = document.querySelector('.g-mid'); if (!m) return; const M = m.getBoundingClientRect(), d = [...document.querySelectorAll('.g-word:not(.g-drop):not(.g-lost)')].map(e => e.querySelector('.g-face').getBoundingClientRect()); for (const r of [...d, ...[...document.querySelectorAll('.g-slot')].map(e => e.getBoundingClientRect())]) if (r.left < M.left - 1 || r.right > M.right + 1 || r.bottom > M.bottom + 1) bad.push('outside ' + JSON.stringify(r)); for (const a of d) for (const b of d) if (a != b && a.left < b.right - 1 && b.left < a.right - 1) bad.push('share a column'); requestAnimationFrame(look); })(); });
+    for (let i = 0; i < 900 && !await tale(p); i++) {
+      const f = await h.falling(); if (f.length) { await h.type(f[0]); seen.push(f[0]); }
+      await h.wait(250); if (seen.length == 3 && !shot++) { await h.wait(1500); await h.snap('stack-' + size); }
+      const s = await SLOTS(p), first = s.findIndex(x => x.includes('_')); if (first > -1 && s.slice(first).some(x => !x.includes('_'))) mixed = true;
+    }
+    eq.ok(mixed, 'a later place is filled before an earlier one'); eq.deepEqual(await p.evaluate(() => bad.slice(0, 3)), []); await h.snap('stack-told-' + size);
+    eq.deepEqual(await inside(p, RAIN, 0, opt.viewport.height), []); eq.equal(await h.lives(), 4);
+    if (level == 1) eq.ok((await p.textContent('.g-tale')).includes(await p.evaluate(() => P.s + P.en)));
+    await h.wait(700); await p.keyboard.press('Enter'); const r = await h.ended(); eq.equal(r.name, 'stack'); eq.equal(r.right, r.goal); eq.equal(r.wrong, 0); eq.equal(r.run, seen.length); eq.ok(r.right > r.run); eq.ok(r.results.every(x => x.ok && x.p.length == [...x.z].length));
+  }]);
+  tests.push(
+    ['stack: a missed piece comes back and leaves a stone, a clean line takes it away', PHONE, async (p, h) => {
+      await stackAt(p, h, 1); await h.open(); const [z] = await h.until(1); for (let i = 0; i < 120 && await h.lives() == 4; i++) await h.wait(200);
+      eq.equal(await h.lives(), 3); eq.equal(await p.$$eval('.g-base div', e => e.length), 1); eq.ok((await p.textContent('.g-fell')).includes(z)); await h.wait(300); await h.snap('stack-lost');
+      let back = false, line = (await SLOTS(p)).length, gone = false;
+      for (let i = 0; i < 400 && !gone; i++) { const f = await h.falling(); if (f.includes(z)) back = true; if (f.length) await h.type(f[0]); await h.wait(150); if (/one layer gone/.test(await p.textContent('.g-sky'))) { gone = true; await h.snap('stack-clean'); } }
+      eq.ok(back); eq.ok(gone); eq.equal(await h.lives(), 4); eq.equal(await p.$$eval('.g-base div', e => e.length), 0);
+    }],
+    ['stack: four stones end it; the last chance is saved by any whole line', PC, async (p, h) => {
+      const miss = async n => { for (let i = 0; i < 600 && await h.lives() > n; i++) await h.wait(200); };
+      await stackAt(p, h, 1); await miss(1); await h.snap('stack-high'); let saved = false;
+      for (let i = 0; i < 200 && !saved; i++) { const f = await h.falling(); if (f.length) await h.type(f[0]); await h.wait(150); saved = /Saved!/.test(await p.textContent('.g-sky')); }
+      eq.ok(saved); eq.equal(await h.lives(), 2); await miss(0); eq.equal(await h.ended(), null); await h.wait(2300); const r = await h.ended(); eq.equal(r.wrong, 5); eq.ok(r.right < r.goal); eq.ok(r.results.some(x => !x.ok));
+    }],
+    ['stack: pinyin letters, no two that begin alike', PC, async (p, h) => {
+      await stackAt(p, h, 2, { letters: true });
+      const way = await p.evaluate(() => Object.fromEntries(Games.lines(P).flat().map(b => [b.piece.z, b.piece.p.map(Engine.plain).join('')])));
+      for (let i = 0; i < 900 && !await tale(p); i++) { const f = await h.falling(); for (const a of f) for (const b of f) if (a != b) eq.ok(!way[a].startsWith(way[b]), a + b); if (f.length) await p.keyboard.type(way[f.at(-1)]); await h.wait(250); }
+      eq.ok(await tale(p)); eq.equal(await h.lives(), 4);
+    }],
+    ['stack: a piece typed word by word, punctuation from the keyboard, a pause', PHONE, async (p, h) => {
+      await stackAt(p, h, 1, {}, 0); await h.open(); await h.until(1); const y0 = () => p.$eval('.g-word', e => e.getBoundingClientRect().top), a0 = await y0(); await h.type('我'); eq.equal(await h.box(), ''); eq.equal(await p.$$eval('.g-got', e => e.map(x => x.textContent).join('')), '我'); await h.wait(2000); await h.snap('stack-half'); eq.ok(await y0() > a0, 'it still falls'); await h.type('家，'); eq.equal(await h.right(), 2); eq.equal(await h.box(), '');
+      await h.until(1); await p.evaluate(() => document.activeElement.blur()); eq.ok(await p.isVisible('.g-cover')); const y = () => p.$eval('.g-word:not(.g-drop)', e => e.getBoundingClientRect().top), a = await y(); await h.wait(3000); eq.equal(await y(), a);
+    }],
+    ['one character at a time, another word in between; a shared first character goes to the word that goes on', PC, async (p, h) => {
+      const lit = () => p.$$eval('.g-word:not(.g-hit):not(.g-lost)', e => Object.fromEntries(e.map(x => [x.querySelector('.g-face').textContent, x.querySelectorAll('.g-got').length])));
+      const both = async (a, b) => { for (let i = 0; i < 200; i++) { const f = await h.falling(); if (f.includes(a) && f.includes(b)) return; const o = f.find(z => z != a && z != b) || (f.length && await h.right() < 6 ? f[0] : ''); if (o) await h.type(o); if (await h.rest()) await h.type('1'); await h.wait(200); } throw Error('never both'); };
+      const four = [W('学生', 'xué shēng'), W('学校', 'xué xiào'), W('妈妈', 'mā ma')];
+      await h.start('rain', { words: four }); await both('学生', '学校'); let n = await h.right();
+      await h.type('学'); let l = await lit(); eq.equal(l.学生, 1); eq.equal(l.学校, 1); await h.type('校'); eq.equal(await h.right(), ++n); eq.equal((await lit()).学生, 0, 'given back'); await p.evaluate(() => g.stop());
+      await h.start('rain', { words: four }); await both('学生', '妈妈'); n = await h.right();
+      await h.type('妈'); await h.type('学生'); eq.equal(await h.right(), ++n); eq.equal((await lit()).妈妈, 1, 'kept'); await h.type('妈'); eq.equal(await h.right(), ++n); eq.equal(await h.lives(), 3);
+    }],
+    ['stack: reduced motion: the piece stands, a bar shows the time', { ...PHONE, reducedMotion: 'reduce' }, async (p, h) => {
+      await stackAt(p, h, 1); await h.open(); await h.until(1); const y = () => p.$eval('.g-word', e => [e.getBoundingClientRect().top, e.querySelector('u').getBoundingClientRect().width]), a = await y(); await h.wait(4000); const z = await y(); eq.equal(a[0], z[0]); eq.ok(z[1] < a[1] * .8); await h.type((await h.falling())[0]); eq.equal(await h.right(), 2);
+    }],
+    ['stack on the site: played from the menu, own page, the result', PHONE, async (p, h) => {
+      await p.reload(); await p.waitForFunction(() => window.Games && window.HSK); await h.wait(500); await p.click('[data-area=games]'); await h.snap('stack-menu'); await p.locator('#glist .main').nth(1).tap(); await h.open();
+      for (let i = 0; i < 900 && !await tale(p); i++) { const f = await h.falling(); if (f.length) await h.type(f[0]); await h.wait(250); }
+      await h.wait(700); await p.locator('.g-tale').tap(); await h.wait(1500); eq.equal(await p.textContent('#goh'), 'Text finished'); eq.equal(await p.$eval('#gclose', e => e.children.length), 0); await h.snap('stack-over');
+      await p.tap('#gagain'); await h.open(); await h.type((await h.until(1))[0]); await p.click('#gquit'); await h.wait(300); eq.match(await p.textContent('#gclose b'), /more words? to finish the text/);
+    }]);
+  for (const [w, high] of [[320, 300], [390, 330], [667, 190]]) { const all = w > 600 ? 375 : 640; tests.push([`stack: keyboard open ${w}x${high}`, { ...PHONE, viewport: { width: w, height: all } }, async (p, h) => {
+    await stackAt(p, h, 7); await h.wait(300); await p.evaluate(x => keyboard(x), { height: high, offsetTop: 0 }); await h.wait(1000); for (let i = 0; i < 3; i++) await h.type((await h.until(1))[0]); await h.until(1); await h.wait(500);
+    eq.deepEqual(await inside(p, RAIN, 0, high), []); await h.snap(`stack-keyboard-${w}`); const r = await p.evaluate(() => { const m = document.querySelector('.g-mid').getBoundingClientRect(), s = [...document.querySelectorAll('.g-slot')].map(e => e.getBoundingClientRect()); return [Math.min(...s.map(x => x.top)) - m.top, s[0].height]; }); console.log('     free above ' + r[0].toFixed(0) + ', square ' + r[1]); eq.ok(r[0] >= 40, 'room to fall ' + r); eq.ok(r[1] >= 24);
+  }, { eye: { width: w, height: all } }]); }
+
   // The keyboard of an iPhone covers the page, and Safari may push the page up
   for (const [w, high, top] of [[320, 300, 0], [320, 300, 150], [390, 330, 0], [667, 190, 0]]) {
     const all = w > 600 ? 375 : 640;

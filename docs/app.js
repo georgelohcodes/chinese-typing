@@ -910,6 +910,13 @@ function gameWords(from, name) {
   }
   return [...all.values()];
 }
+// Whole texts, for Sentence stack. Missed words: the passages that hold the most of them.
+function gameTexts(from) {
+  if (from == 'mine') return pages.flatMap(partsOf);
+  if (from != 'book') return PASSAGES.filter(p => p.level == from);
+  const missed = Object.keys(st.book).map(Lesson.simple), has = new Map(PASSAGES.map(p => [p, missed.filter(z => p.s.includes(z)).length]));
+  return PASSAGES.filter(p => has.get(p)).sort((a, b) => has.get(b) - has.get(a) || a.level - b.level).slice(0, 3);
+}
 // The best result is kept for each level. A round of Word rain with all its words clears the level.
 const bestIn = (name, from) => st.top[name + '-' + from] || 0;
 const fromName = from => from == 'mine' ? 'My pages' : from == 'book' ? 'Missed words' : 'HSK ' + levelName(from);
@@ -926,18 +933,18 @@ function openGames() {
   $('glist').replaceChildren(...Games.list.map(g => el('div', { className: 'game' }, seal(g.zh, 'large'), el('div', {}, el('h3', { textContent: g.title }), el('p', { textContent: g.about }), el('p', { className: 'soft', textContent: bestText(g, from) }), el('button', { className: 'main', textContent: 'Play', onclick: () => playGame(g.name) })))));
 }
 function playGame(name) {
-  const words = gameWords(st.from || level, name);
+  const from = st.from || level, words = gameWords(from, name), texts = name == 'stack' ? gameTexts(from) : [];
   if (words.length < 3) return openGames();
   view('play'); $('gmenu').hidden = $('gover').hidden = true; $('stage').hidden = $('gquit').hidden = false; document.body.classList.add('playing'); fit(); scrollTo(0, 0);
-  game = Games.start(name, { root: $('stage'), words, letters: st.letters, play: Sound.play, onLetters: () => { st.letters = true; save(); }, onEnd: r => gameOver(name, r) });
+  game = Games.start(name, { root: $('stage'), words, texts: texts.length ? texts : PASSAGES.filter(p => p.level == level), letters: st.letters, play: Sound.play, onLetters: () => { st.letters = true; save(); }, onEnd: r => gameOver(name, r) });
 }
 // How near it was: this round, the best one and the goal on one line. Only true numbers.
 function closeView(name, from, r, best) {
   if (!r.goal || r.right >= r.goal) return [];
-  const beat = best >= r.right && best < r.goal, n = beat ? best - r.right + 1 : r.goal - r.right, clears = name == 'rain' && LEVELS.includes(from);
+  const beat = name != 'stack' && best >= r.right && best < r.goal, n = beat ? best - r.right + 1 : r.goal - r.right, clears = name == 'rain' && LEVELS.includes(from);
   const bar = el('span', { className: 'fill' }, el('i')); bar.style.setProperty('--a', 0); bar.style.setProperty('--b', r.right / r.goal);
-  if (best > r.right) { const t = el('u'); t.style.left = Math.min(1, best / r.goal) * 100 + '%'; bar.append(t); }
-  return [el('b', { textContent: `${r.right} of ${r.goal}. ${plural(n, 'more word')} ${beat ? 'to beat your best' : clears ? `to clear ${fromName(from)}` : 'for a full round'}` }), bar];
+  if (best > r.right && name != 'stack') { const t = el('u'); t.style.left = Math.min(1, best / r.goal) * 100 + '%'; bar.append(t); }
+  return [el('b', { textContent: `${r.right} of ${r.goal}. ${plural(n, 'more word')} ${beat ? 'to beat your best' : clears ? `to clear ${fromName(from)}` : name == 'stack' ? 'to finish the text' : 'for a full round'}` }), bar];
 }
 function gameOver(name, r) {
   stopGame();
@@ -948,7 +955,7 @@ function gameOver(name, r) {
   save(); menus();
   const g = Games.list.find(g => g.name == name);
   const clear = name == 'rain' && LEVELS.includes(from) && r.right >= Games.goal, up = clear && LEVELS[LEVELS.indexOf(from) + 1];
-  $('goh').textContent = clear ? fromName(from) + ' cleared' : r.right > best && best ? 'New best' : g.title;
+  $('goh').textContent = clear ? fromName(from) + ' cleared' : name == 'stack' && r.right >= r.goal ? 'Text finished' : r.right > best && best ? 'New best' : g.title;
   $('gup').hidden = !up; $('gup').textContent = up ? 'Play ' + fromName(up) : ''; $('gup').onclick = () => { st.from = up; save(); playGame(name); };
   $('gagain').className = up ? '' : 'main';
   $('gright').textContent = r.right; $('grun').textContent = r.run; $('gbest').textContent = Math.max(best, r.right);

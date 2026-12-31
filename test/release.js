@@ -86,7 +86,7 @@ async function rain(p) {      // type the words that fall
   return gameOver(p);
 }
 async function sameSound(p) { // pick the word that is in the passage
-  await openGame(p, 1);
+  await openGame(p, 2);
   for (const t = Date.now(); Date.now() - t < 45000 && await p.isHidden('#gover'); await sleep(20)) await p.evaluate(() => {
     const gap = document.querySelector('.g-gap:not(.g-hit):not(.g-shown)'), all = [...document.querySelectorAll('.g-choice:not([hidden])')]; if (!gap || !all.length) return;
     const [a, b] = [gap.previousSibling, gap.nextSibling].map(n => n ? n.textContent : '');
