@@ -247,7 +247,7 @@ window.Games = (() => {
 
   function rain(opt) {
     const all = usable(opt.words), calm = still();
-    let queue = shuffle(all), drops = [], gone = [], step = 0, due = 300, hold = 0, pace = 4000, since = 0, W = 0, H = 0, big = 1;
+    let queue = shuffle(all), drops = [], gone = [], step = 0, due = 300, hold = 0, pace = 4000, since = 0, W = 0, H = 0, big = 1, side = 0;
     let away = 0, wave = 1, spared = 0, sun = 0, sunny = -1, resting = 0, rescued = false, goldAt = 4 + Math.floor(Math.random() * 4);
     const has = new Set(), left = () => LIVES - s.wrong + spared;
     const g = stage('rain', opt, { tick, layout, flow, typing: true }), { s, mid, on, later } = g;
@@ -272,17 +272,19 @@ window.Games = (() => {
 
     // Sizes are worked out here and when a word is added, never while the words move
     function shape(d) {
-      const n = d.n, c = Math.min((W > 700 ? Math.max(46, Math.min(84, H / 9)) : H < 230 ? 38 : 46) * big, H * .4, (W - 16) / n);
+      const n = d.n, c = Math.min((W > 700 ? Math.max(46, Math.min(84, H / 9)) : H < 230 ? 38 : 46) * big, H * .4, (W - 16 - 2 * side) / n);
       d.high = c + LINE; d.wide = n * c + 1; d.node.style.setProperty('--g', c + 'px');
     }
+    const x = d => side + d.left * (W - 2 * side - d.wide);
     function layout() {
       W = mid.clientWidth; H = mid.clientHeight; big = +getComputedStyle(g.box).getPropertyValue('--k') || 1;
+      side = parseFloat(getComputedStyle(kit).right) || 0; if (side <= 8) side = 0;             // a phone's camera may cover the edge
       for (const d of drops) { const a = at(g, d); shape(d); d.from = a; d.since = g.now(); }
       flow(true);
       if (t.waiting && s.keys) { t.waiting = false; if (document.activeElement == field) g.go(); }       // the keyboard was only slow
     }
     function place(d, go) {
-      glide(g, d, a => `translate3d(${d.left * (W - d.wide)}px,${calm ? d.slot * d.high : a * (H - d.high)}px,0)`, calm, go ? fall() * (d.gold ? .6 : 1) : 0);
+      glide(g, d, a => `translate3d(${x(d)}px,${calm ? d.slot * d.high : a * (H - d.high)}px,0)`, calm, go ? fall() * (d.gold ? .6 : 1) : 0);
     }
     function flow(go) { for (const d of drops) place(d, go && !s.paused && !s.over && !hold); }
     function add(gold = '') {
@@ -301,8 +303,8 @@ window.Games = (() => {
         if (!free.length) return false;
         d.slot = any(free); near = [];
       } else near = [...drops, ...gone].filter(o => gold || at(g, o) * (H - o.high) < d.high + 6);
-      const room = Math.max(1, W - d.wide), spot = [...Array(30)].map(() => Math.random() * room)
-        .find(x => near.every(o => { const l = o.left * (W - o.wide); return x > l + o.wide + 6 || x + d.wide < l - 6; }));
+      const room = Math.max(1, W - 2 * side - d.wide), spot = [...Array(30)].map(() => Math.random() * room)
+        .find(p => near.every(o => { const l = x(o) - side; return p > l + o.wide + 6 || p + d.wide < l - 6; }));
       if (spot == null) { queue.push(...queue.splice(i, 1)); return false; }
       queue.splice(i, 1); d.left = spot / room; if (!drops.length) since = s.clock; drops.push(d);
       sky.append(node); place(d, true); mark(); g.say.textContent = (gold ? 'Bonus: ' : '') + w.z;
@@ -334,9 +336,9 @@ window.Games = (() => {
       g.note(d.w, true);
       d.typed.textContent = d.w.p.join('');
       if (s.row > 2) {
-        const e = combo(s.row, d.from * (H - d.high) < 30 ? 'g-under' : ''), mid = d.left * (W - d.wide) + d.wide / 2;
+        const e = combo(s.row, d.from * (H - d.high) < 30 ? 'g-under' : ''), mid = x(d) + d.wide / 2;
         d.node.append(e); const half = e.offsetWidth / 2 + 4;
-        e.style.left = Math.max(half, Math.min(W - half, mid)) - mid + d.wide / 2 + 'px';       // at the edge it moves in, so that it can be read
+        e.style.left = Math.max(side + half, Math.min(W - side - half, mid)) - mid + d.wide / 2 + 'px';       // at the edge it moves in, so that it can be read
       }
       if (has.has('thunder') && s.row % 5 == 0 && s.right < GOAL) { clouds(); g.sound('thunder'); move(sky, ['none', 'translateY(4px)', 'none'], 180); }
       last.replaceChildren(el('b', '', d.w.z), ` ${d.w.p.join('')} ${meaning(d.w)}`);
@@ -379,7 +381,7 @@ window.Games = (() => {
       fell.replaceChildren(el('b', '', d.w.z), ' ' + d.w.p.join('') + ' ', el('span', '', meaning(d.w) + (free ? '. No life lost' : '')));
       fell.firstChild.lang = sky.lang; fell.hidden = false;
       const wide = fell.offsetWidth;                                                 // just above the word that landed
-      fell.style.bottom = d.high + 4 + 'px'; fell.style.left = Math.max(8, Math.min(W - wide - 8, d.left * (W - d.wide) + (d.wide - wide) / 2)) + 'px';
+      fell.style.bottom = d.high + 4 + 'px'; fell.style.left = Math.max(side || 8, Math.min(W - wide - (side || 8), x(d) + (d.wide - wide) / 2)) + 'px';
       const mine = fell.mine = {}; later(3000, () => { if (fell.mine == mine) fell.hidden = true; });
       g.say.textContent = `${d.w.z} ${d.w.p.join('')} ${meaning(d.w)}. ${lifes(left())}`;
       if (left() < 1) return g.end(2000);
@@ -447,7 +449,7 @@ window.Games = (() => {
   function stack(opt) {
     const texts = opt.texts || [], P = any(texts.filter(P => texts.length < 2 || P.s != played)), calm = still();
     const text = P ? lines(P) : []; played = P && P.s;
-    let n = -1, line = [], queue = [], drops = [], stone = 0, missed = 0, clean = 0, step = 0, due = 400, hold = 0, pace = 4000, since = 0, moving = false, W = 0, H = 0, big = 1, c = 40, low = 10, floor = 0;
+    let n = -1, line = [], queue = [], drops = [], stone = 0, missed = 0, clean = 0, step = 0, due = 400, hold = 0, pace = 4000, since = 0, moving = false, W = 0, H = 0, big = 1, c = 40, low = 10, floor = 0, side = 8;
     const g = stage('stack', opt, { tick, layout, flow, typing: true }), { s, mid, later } = g;
     const lives = el('span', 'g-lives', ...[...Array(LAYERS)].map(() => el('i'))), count = el('span', 'g-count'), row = el('span', 'g-row'), last = el('span', 'g-last');
     lives.setAttribute('role', 'img'); g.top.append(lives, count, row, last); last.lang = 'zh-Hans';
@@ -464,7 +466,7 @@ window.Games = (() => {
     function layout() {
       W = mid.clientWidth; H = mid.clientHeight; big = +getComputedStyle(g.box).getPropertyValue('--k') || 1;
       low = Math.max(8, Math.min(26, H * .045));
-      const side = parseFloat(getComputedStyle(kit).right) || 8;             // a phone's camera may cover the edge
+      side = parseFloat(getComputedStyle(kit).right) || 8;             // a phone's camera may cover the edge
       for (c = Math.round((W > 700 ? Math.max(46, Math.min(72, H / 8)) : 44) * big); ; c -= 2) {
         const cols = (W - 2 * side) / c; let x = 0, r = 0;
         for (const b of line) {
@@ -553,7 +555,7 @@ window.Games = (() => {
       queue.splice(Math.min(2, queue.length), 0, d.b);                                       // it comes back soon
       let n = 0; g.note(d.w, false, d.w.words.filter(w => (n += [...w.z].length) > (d.got || 0) && meaning(w))); stones(d.w.z); d.node.style.transform = spot(d)(1); paint(); tools(); move(sky, ['none', 'translateY(5px)', 'translateY(-2px)', 'none'], 220);
       fell.replaceChildren(el('b', '', d.w.z), ' ' + d.w.p.join('') + ' ', el('span', '', tell(d.w))); fell.firstChild.lang = sky.lang; fell.hidden = false;
-      fell.style.bottom = Math.min(H - fell.offsetHeight - 4, H - top(d.b) + 8) + 'px'; fell.style.left = Math.max(8, Math.min(W - fell.offsetWidth - 8, line.left + d.b.x * c)) + 'px';
+      fell.style.bottom = Math.min(H - fell.offsetHeight - 4, H - top(d.b) + 8) + 'px'; fell.style.left = Math.max(side, Math.min(W - fell.offsetWidth - side, line.left + d.b.x * c)) + 'px';
       const mine = fell.mine = {}; later(3000, () => { if (fell.mine == mine) fell.hidden = true; });
       g.say.textContent = `${d.w.z} ${d.w.p.join('')} ${tell(d.w)}. ${room()}`;
       if (stone >= LAYERS) return g.end(2000);
